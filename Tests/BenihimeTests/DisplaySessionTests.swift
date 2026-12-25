@@ -7,6 +7,7 @@ struct DisplaySessionTests {
     private final class Driver: DisplayDriver {
         var available = true
         var connected = false
+        var virtualID: CGDirectDisplayID? { connected ? 42 : nil }
         var result = true
         var connects = 0
         var panels: [CGDirectDisplayID] = []

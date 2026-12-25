@@ -143,7 +143,7 @@ benihime</a>
 <div>
 <div class="eyebrow">MACBOOK AIR &nbsp; / &nbsp; macOS 14+</div>
 <h1>蓋を閉じても、<br>作業を続ける。</h1>
-<p>MacBook のスリープ防止をメニューバーから切り替えます。<wbr>ブラウザの遠隔操作には、仮想画面を使えます。</p>
+<p>蓋を閉じると、内蔵画面だけを消灯。<wbr>ブラウザの遠隔操作に使う仮想画面は、そのまま維持します。</p>
 <div class="actions"><a class="button primary" href="#install">MacBook に導入する <span>↓</span></a><a class="button" href="#test">動作テスト <span>→</span></a></div>
 </div>
 <svg class="illustration" viewBox="0 0 520 360" role="img" aria-label="閉じた MacBook の上に仮想ブラウザが浮かぶイラスト">
@@ -193,11 +193,12 @@ benihime</a>
 <p class="small">MacBook のターミナルで実行します。ソース ZIP を受け取った場合は、展開したフォルダで <code>./scripts/install.sh</code> を実行してください。インストーラに sudo は付けません。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>メニューバーで確認</h3><p>初回はスリープ防止と仮想画面が ON です。太陽のアイコンをクリックして「ミラーリング中」を確認します。月は OFF、警告マークは確認が必要な状態です。</p></div>
-<div class="card"><h3><span class="step">02</span>用途に合わせて選ぶ</h3><p>ブラウザ操作には「仮想画面と消灯防止を使う」を有効にします。ターミナルの処理だけなら外せます。終了時には通常のスリープ設定へ戻り、次のログインで前回の選択が適用されます。</p></div>
+<div class="card"><h3><span class="step">02</span>蓋を閉じるとき</h3><p>「仮想画面を維持し、閉じたら内蔵画面を消す」が有効なら、蓋の開閉に合わせて内蔵画面を消灯・復旧します。ターミナルの処理だけなら、この項目を外せます。</p></div>
 </div>
 </div>
 <div class="section">
 <h2>使う前に</h2>
+<details class="details"><summary>内蔵画面の消灯と復旧</summary><p>仮想画面の描画を確認した後、macOS が内蔵画面を休止していればそのままにします。表示が続いている場合は内蔵画面を一時的に無効化します。無効化できない場合や外部モニターがある場合は内蔵画面の輝度を 0 にします。輝度 0 はパネルの電源断を保証しません。</p><p>蓋を開けると内蔵画面を戻し、輝度を変更した場合は元の値に戻します。OFF や終了時にも復旧します。確認できない場合はメニューに警告が出ます。</p></details>
 <details class="details"><summary>AI エージェントとブラウザを使う</summary><p>MacBook にログインし、テザリングや遠隔接続を確かめ、操作するブラウザを手前に出します。初回は外部モニターを外し、メニューの「蓋を閉じるテストを開始…」で動作を確認してください。画面ロック、FileVault、ネットワークの切断、OS の保護機能は制御しません。閉じただけではロックされない場合もあるので、端末は手元で管理してください。</p></details>
 <details class="details"><summary>導入されるものと権限</summary><p>ユーザーの Applications にアプリ、Library/LaunchAgents に自動起動設定を置きます。管理者認証で <code>/Library/PrivilegedHelperTools/benihime-pmset</code> と <code>/etc/sudoers.d/benihime</code> を導入します。パスワードなしで許可するのは導入したユーザーによる、このヘルパーの <code>on</code> と <code>off</code> だけです。画面収録やキーボード監視は行いません。</p></details>
 <details class="details"><summary>更新する</summary><p>作業を保存し、蓋を開けたまま MacBook のターミナルで実行します。</p><div class="codebox"><pre>cd ~/dev/benihime &amp;&amp; git pull --ff-only &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div></details>
@@ -222,14 +223,14 @@ benihime</a>
 <ol>
 <li><div><strong>机の上で蓋を閉じる</strong><p>外部画面を外し、エージェントで処理を開始します。閉じた後、10秒ほど待ちます。</p></div></li>
 <li><div><strong>別の端末から操作を依頼</strong><p>Computer Use などに「benihime の『操作を記録』を押して、表示された時刻を教えて」と頼みます。</p></div></li>
-<li><div><strong>45秒以上経ってから開ける</strong><p>Finder に表示される <code>lid-check.json</code> を下の欄へドラッグします。エージェントの処理ログも確認してください。</p></div></li>
+<li><div><strong>45秒以上経ってから開ける</strong><p>元の明るさに戻ることを確認します。最大10秒ほどで Finder に表示される <code>lid-check.json</code> を下の欄へドラッグし、消灯方法と操作結果を確認します。</p></div></li>
 </ol>
 </div>
 </div>
 <h2>MacBook の記録と照合する</h2>
 <label class="file-zone" id="drop"><input id="log" type="file" accept=".json,application/json" aria-label="記録ファイルを選ぶ"><strong>lid-check.json を選ぶか、ここにドロップ</strong><span class="small">処理はこのブラウザ内で完結します。ページを再読み込みすると操作記録が消えます。</span></label>
 <div id="result" class="result" aria-live="polite" hidden><h3 id="verdict"></h3><p id="reason"></p></div>
-<details class="details"><summary>判定方法と保存場所</summary><p>蓋を閉じた状態が30秒以上続き、約1秒ごとの記録に3秒以上の空白がなく、画面切り替え直後の3秒を除いてスリープ防止と仮想画面が確認できたかを調べます。ブラウザの描画間隔も3秒未満で、閉じている間の操作が1回以上必要です。判定はこの試行に限ります。スリープが一度もなかったことや、エージェント自体の進行は別途ログで確かめてください。</p><p>最後のテストは <code>~/Library/Logs/benihime/lid-check.json</code> に保存されます。入っているのはテスト用 ID、時刻、蓋の状態、電源設定と画面の確認結果だけです。ボタンを誰が押したかは区別しません。</p></details>
+<details class="details"><summary>判定方法と保存場所</summary><p>蓋を閉じた状態が30秒以上続き、約1秒ごとの記録に3秒以上の空白がなく、画面切り替え直後の3秒を除いてスリープ防止、仮想画面、内蔵画面の休止・無効化・輝度 0 のいずれかを調べます。蓋を開いた後の復旧も確認します。内蔵画面の状態は macOS からの読み取りで、光量や消費電力の実測は行いません。ブラウザの描画間隔も3秒未満で、閉じている間の操作が1回以上必要です。判定はこの試行に限ります。スリープが一度もなかったことや、エージェント自体の進行は別途ログで確かめてください。</p><p>最後のテストは <code>~/Library/Logs/benihime/lid-check.json</code> に保存されます。入っているのはテスト用 ID、時刻、蓋の状態、電源設定と画面の確認結果だけです。ボタンを誰が押したかは区別しません。</p></details>
 </section>
 <section id="recovery" hidden>
 <div class="intro"><div class="eyebrow">RECOVERY</div><h1>通常のスリープに戻す。</h1><p>まず蓋を開け、作業を保存してください。メニューバーで「スリープ防止を OFF にする」を選ぶと、仮想画面も終了します。</p></div>
@@ -253,31 +254,37 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 <div class="codebox"><pre>~/Applications/benihime.app/Contents/Resources/uninstall.sh</pre><button class="copy">コピー</button></div>
 </div>
 <div class="section">
+<h2>内蔵画面が暗いままのとき</h2>
+<p>蓋を開けて数秒待ち、キーボードで明るさを上げてください。アプリが異常終了していたら、蓋を開けたまま再起動すると保存済みの輝度を復旧します。アプリの停止後は、次のコマンドでも復旧できます。</p>
+<div class="codebox"><pre>~/Applications/benihime.app/Contents/MacOS/benihime --restore-brightness</pre><button class="copy">コピー</button></div>
+</div>
+<div class="section">
 <h2>仮想画面に警告が出たら</h2>
-<p>外部モニターとほかの仮想画面を外し、フルスクリーンを解除してから「状態を再確認」を選びます。仮想画面は macOS の非公開 API を使うため、OS 更新後に利用できなくなることがあります。解消するまで「仮想画面と消灯防止を使う」を外し、ブラウザの遠隔操作を控えてください。</p>
+<p>外部モニターとほかの仮想画面を外し、フルスクリーンを解除してから「状態を再確認」を選びます。仮想画面は macOS の非公開 API を使うため、OS 更新後に利用できなくなることがあります。解消するまで「仮想画面を維持し、閉じたら内蔵画面を消す」を外し、ブラウザの遠隔操作を控えてください。</p>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.0.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.1.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {
     const fail = reason => ({ok:false,reason});
-    if (!data || data.format !== 'benihime/1' || typeof data.session !== 'string' ||
+    if (!data || data.format !== 'benihime/2' || typeof data.session !== 'string' ||
         !Array.isArray(data.samples) || data.samples.length > 301) {
-        return fail('benihime の lid-check.json を選んでください。');
+        return fail('このバージョンで記録した lid-check.json を選んでください。');
     }
     if (!session) return fail('アプリのメニューバーからテストを開始し、自動で開いたページを使ってください。');
     if (data.session !== session) return fail('別のテストの記録です。今回のテストで開いたタブとファイルを使ってください。');
     const s = data.samples;
     if (!s.length || !s.every((row,i) => row && Number.isSafeInteger(row.time) && row.time > 0 &&
         (!i || row.time > s[i-1].time) && (row.closed == null || typeof row.closed === 'boolean') &&
-        typeof row.awake === 'boolean' && typeof row.screen === 'boolean')) return fail('記録が空か、データ形式が正しくありません。');
+        typeof row.awake === 'boolean' && typeof row.screen === 'boolean' && typeof row.panel === 'string')) return fail('記録が空か、データ形式が正しくありません。');
     const start = s.findIndex(r => r.closed === true);
     if (start < 0) return fail('蓋を閉じた記録が見つかりません。メニューバーからテストを開始してください。');
     if (start === 0 || s[start-1].closed !== false || s.at(-1).closed !== false) return fail('開いた状態から閉じて再び開くまでの記録が必要です。5分以内にテストを終えてください。');
-    const closed = s.slice(start,-1);
-    if (closed.some(r => r.closed !== true)) return fail('途中で蓋の状態を確認できませんでした。もう一度試してください。');
+    const end = s.findIndex((r,i) => i > start && r.closed === false);
+    const closed = s.slice(start,end);
+    if (closed.some(r => r.closed !== true) || s.slice(end).some(r => r.closed !== false)) return fail('途中で蓋の状態を確認できませんでした。もう一度試してください。');
     const first = closed[0].time, last = closed.at(-1).time;
     const duration = Math.floor((last - first)/1000);
     const observed = s.slice(start-1);
@@ -287,12 +294,20 @@ function checkRecording(data, session, frames, clicks) {
     const stable = closed.filter(r => r.time >= first+3000);
     if (stable.some(r => !r.awake)) return fail('閉じている間にスリープ防止を確認できない時刻があります。メニューの電源状態を確認してください。');
     if (stable.some(r => !r.screen)) return fail('閉じている間に仮想画面を確認できない時刻があります。外部画面を外し、ミラーリングを確認してください。');
+    const methods = new Map([
+        ['systemOff','macOS による休止'], ['disabled','内蔵画面の無効化'], ['brightnessZero','輝度 0']
+    ]);
+    if (stable.some(r => !methods.has(r.panel))) return fail('仮想画面は動作しましたが、内蔵画面の消灯を確認できない時刻があります。メニューの内蔵画面の状態を確認してください。');
+    if (s.at(-1).panel !== 'normal') return fail('蓋を開けた後の内蔵画面の復旧を確認できません。蓋を開けたままメニューの状態と明るさを確認してください。');
+    if (!s.at(-1).screen) return fail('蓋を開けた後に仮想画面を確認できません。メニューでミラーリングの状態を確認してください。');
+    const method = [...new Set(stable.map(r => methods.get(r.panel)))].join('、');
+    const display = '内蔵画面の記録は「' + method + '」です。蓋を開けると通常の状態に戻りました。';
     const during = time => time >= first+3000 && time <= last;
     const samples = [first+3000,...frames.filter(during),last];
-    if (samples.slice(1).some((time,i) => time - samples[i] >= 3000)) return fail('MacBook の記録は続いていますが、ブラウザ描画に3秒以上の空白があります。このタブを手前に置いて再試行してください。');
+    if (samples.slice(1).some((time,i) => time - samples[i] >= 3000)) return fail(display + 'ブラウザ描画に3秒以上の空白があります。このタブを手前に置いて再試行してください。');
     const events = clicks.filter(during);
-    if (!events.length) return fail('描画は続いています。閉じている間のボタン操作がありません。別の端末から操作を依頼して再試行してください。');
-    return {ok:true,reason:'蓋を閉じていた ' + duration + ' 秒間で、電源・仮想画面・ブラウザの描画を確認しました。操作は ' + events.length + ' 回、最後の操作は ' + new Date(events.at(-1)).toLocaleTimeString('ja-JP',{hour12:false}) + ' です。'};
+    if (!events.length) return fail(display + '仮想画面の描画は続いています。閉じている間のボタン操作がありません。別の端末から操作を依頼して再試行してください。');
+    return {ok:true,reason:display + '蓋を閉じていた ' + duration + ' 秒間の記録で、スリープ防止・仮想画面・ブラウザの描画を確認しました。操作は ' + events.length + ' 回、最後の操作は ' + new Date(events.at(-1)).toLocaleTimeString('ja-JP',{hour12:false}) + ' です。'};
 }
 </script>
 <script>

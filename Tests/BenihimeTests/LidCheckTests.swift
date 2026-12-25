@@ -8,14 +8,17 @@ struct LidCheckTests {
 
     private func fixture(
         seconds: Int = 46, skip: Int = -1, awakeDrop: Int = -1,
-        screenDrop: Int = -1, missing: Int = -1
+        screenDrop: Int = -1, missing: Int = -1, panel: PanelState = .disabled, panelDrop: Int = -1
     ) -> LidCheck {
         var check = LidCheck()
         for second in 0...seconds {
             if skip >= 0 && (skip...skip + 4).contains(second) { continue }
             let time = Date(timeIntervalSince1970: Double(first) / 1000 + Double(second))
             let closed: Bool? = second == missing ? nil : (second > 0 && second < seconds)
-            let done = check.record(closed: closed, awake: second != awakeDrop, screen: second != screenDrop, at: time)
+            let observed: PanelState = second == panelDrop ? .unverified : (closed == true ? panel : .normal)
+            let done = check.record(
+                closed: closed, awake: second != awakeDrop, screen: second != screenDrop, panel: observed, at: time
+            )
             #expect(done == (second == seconds))
         }
         return check
@@ -47,6 +50,8 @@ struct LidCheckTests {
     @Test func verifiedBrowserAndSensorEvidence() throws {
         let check = fixture()
         #expect(try judge(check))
+        #expect(try judge(fixture(panel: .systemOff)))
+        #expect(try judge(fixture(panel: .brightnessZero)))
         #expect(check.pageURL.lastPathComponent == "benihime-\(check.session).html")
         #expect(try !judge(check, sameTab: false))
         #expect(try !judge(check, clickAt: nil))
@@ -61,13 +66,32 @@ struct LidCheckTests {
         #expect(try !judge(fixture(awakeDrop: 20)))
         #expect(try !judge(fixture(screenDrop: 20)))
         #expect(try !judge(fixture(missing: 20)))
+        #expect(try !judge(fixture(panelDrop: 20)))
+        #expect(try !judge(fixture(panel: .normal)))
+        #expect(try !judge(fixture(panel: .switching)))
+    }
+
+    @Test func waitsForReopenAndRejectsMissingRecovery() throws {
+        var check = LidCheck()
+        for second in 0...47 {
+            let closed = second > 0 && second < 46
+            let panel: PanelState = closed ? .brightnessZero : (second == 0 ? .normal : .restoreFailed)
+            let time = Date(timeIntervalSince1970: Double(first) / 1000 + Double(second))
+            let done = check.record(closed: closed, awake: true, screen: true, panel: panel, at: time)
+            #expect(!done)
+        }
+        #expect(try !judge(check))
+        let end = Date(timeIntervalSince1970: Double(first) / 1000 + 48)
+        let done = check.record(closed: false, awake: true, screen: true, panel: .normal, at: end)
+        #expect(done)
+        #expect(try judge(check))
     }
 
     @Test func endsAfterFiveMinutesEvenWithoutSensor() {
         var check = LidCheck()
         let start = Date()
-        let initial = check.record(closed: nil, awake: true, screen: true, at: start)
-        let end = check.record(closed: nil, awake: true, screen: true, at: start.addingTimeInterval(300))
+        let initial = check.record(closed: nil, awake: true, screen: true, panel: .sensorUnknown, at: start)
+        let end = check.record(closed: nil, awake: true, screen: true, panel: .sensorUnknown, at: start.addingTimeInterval(300))
         #expect(!initial)
         #expect(end)
     }
@@ -83,7 +107,7 @@ struct LidCheckTests {
         #expect(Set(json.keys) == ["format", "session", "samples"])
         #expect(json["session"] as? String == next.session)
         let rows = try #require(json["samples"] as? [[String: Any]])
-        #expect(Set(rows[0].keys) == ["time", "closed", "screen", "awake"])
+        #expect(Set(rows[0].keys) == ["time", "closed", "screen", "awake", "panel"])
         #expect(rows.count == 47)
     }
 }

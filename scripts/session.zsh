@@ -87,4 +87,13 @@ stop_and_restore() {
         [[ "$(sleep_disabled)" == 0 ]] || fail "スリープを復旧できないため中止しました。"
         /usr/bin/defaults write "$label" ManagedSleepDisabled -bool false
     fi
+    # Do not replace the app or erase its preferences until the display
+    # has recovered. This command runs as the logged-in user.
+    if /usr/bin/defaults read "$label" SavedPanelBrightness >/dev/null 2>&1; then
+        "$app/Contents/MacOS/benihime" --restore-brightness ||
+            fail "内蔵画面の輝度を復旧できません。蓋を開けた状態で再実行してください。"
+        if /usr/bin/defaults read "$label" SavedPanelBrightness >/dev/null 2>&1; then
+            fail "内蔵画面の輝度が復旧していないため中止しました。"
+        fi
+    fi
 }

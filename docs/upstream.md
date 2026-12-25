@@ -7,7 +7,7 @@
 | アプリ | Capsomnia、Caps Lock の物理状態と設定ウィンドウ | [AppKit メニュー](../Sources/benihime/AppDelegate.swift)に集約。初回 ON、以後は明示した選択を記憶。専用のバンドル ID とアイコンを使用。 |
 | 電源 | Caps Lock とタイマーに合わせた切り替え | [PowerSession](../Sources/BenihimeCore/PowerSession.swift)で読み直しと復旧を管理。既存の外部設定は引き継ぎません。 |
 | コマンド実行 | CommandRunner、MacStateCore | コマンド実行、画面の消灯防止、蓋の読み取り、電源状態の解析を [BenihimeCore](../Sources/BenihimeCore) に移動。ベンダー依存を外し、必要な処理のみ残しました。蓋の読み取りと電源状態の解析の元は [MacReady](https://github.com/fuji-mak/MacReady) 0.1.1 の MIT コードです。 |
-| 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。輝度は変更しません。 |
+| 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。蓋を閉じると[内蔵画面だけを無効化](../Sources/BenihimeCore/MacPanelDriver.swift)します。無効化できない場合は[輝度の保存・消灯・復旧](../Sources/BenihimeCore/PanelSession.swift)を行います。 |
 | 特権 | Swift ヘルパーで電源、強制消灯、Caps Lock インジケータなど6操作 | [C ヘルパー](../Sources/BenihimeHelper/main.c)で on / off のみ許可。固定環境の execve、UID とダイジェスト付き sudoers、既存ファイルの所有権確認と構文検査を追加。 |
 | 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | ローカルビルドとユーザー単位の LaunchAgent を採用。[導入](../scripts/install.sh)・[削除](../scripts/uninstall.sh)を専用化。公式配布・更新・公開処理を削除。 |
 | 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | 関連する監視・通信・設定変更を除外。benihime は画面のロックや解除を行いません。 |
@@ -18,6 +18,12 @@
 調査した本家の「Computer Use」設定は画面のアイドル消灯を抑えます。独立した表示先を追加するため、[Chromium の例](https://chromium.googlesource.com/chromium/src/+/HEAD/ui/display/mac/test/virtual_display_util_mac.mm)で使用されている CGVirtualDisplay を採用しました。BetterDisplay などの追加インストールは不要です。一般のウィンドウだけでは内蔵パネルが切断された後の表示先になりません。
 
 仮想画面の生成部分だけを Objective-C に分離し、クラスとメソッドの型を実行時に確認します。画面の状態判定とミラーリングには [Quartz Display Services](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/QuartzDisplayServicesConceptual/Articles/Overview.html) を使います。仮想画面のオブジェクトを保持し、OFF で解放します。macOS による画面の再配置や、操作ツール側でのディスプレイ選択の変更はあり得ます。
+
+## 内蔵画面の扱い
+
+[Apple の画面判定](https://developer.apple.com/documentation/coregraphics/cgdisplayisbuiltin%28_%3A%29)を使い、蓋を閉じて内蔵画面が一覧から消えた場合は仮想画面の動作だけを確認します。内蔵画面が表示中なら、[SkyLight を利用する実装例](https://github.com/yutianqi/ClamOpen)と同様に画面単位の無効化を試します。表示構成の変更はアプリの実行中に限定します。[ミラー元の判定](https://developer.apple.com/documentation/coregraphics/cgdisplaymirrorsdisplay%28_%3A%29)で仮想画面が元だと確認できたときだけ、[内蔵画面をミラーから外して](https://developer.apple.com/documentation/coregraphics/cgconfiguredisplaymirrorofdisplay%28_%3A_%3A_%3A%29)同じ処理内で無効にします。外部画面があるときは画面構成を変えません。
+
+輝度調整には上流の ClosedLidDisplayDimming と同じ DisplayServices を使い、変更前の値の保存、変更後の読み直し、異常終了後の再試行を追加しました。操作対象のディスプレイ ID はプロセスをまたいで保存しません。特権ヘルパーと sudoers には画面操作を追加していません。
 
 ## 本家の変更を取り込むとき
 

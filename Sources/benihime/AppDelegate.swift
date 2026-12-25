@@ -17,7 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var test: LidCheck?
     private var requested: Bool { preferences.awake && !quitting }
     private var canUseDisplay: Bool { requested && power == .on && preferences.virtualDisplay }
-    private var issue: Bool { power.needsAttention || display.state.needsAttention }
+    private var issue: Bool {
+        power.needsAttention || display.state.needsAttention || display.panelState.needsAttention
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
@@ -47,7 +49,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         recheck()
     }
 
-    @objc private func onWake(_ notification: Notification) { recheck() }
+    @objc private func onWake(_ notification: Notification) {
+        display.update(enabled: canUseDisplay, lidClosed: ClamshellStateReader.isClosed())
+        updateIcon()
+        recheck()
+    }
     @objc private func onTick(_ timer: Timer) { tick() }
 
     private func tick() {
@@ -56,13 +62,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if Date().timeIntervalSince(lastCheck) >= interval { recheck() }
 
         let prior = display.state
-        display.update(enabled: canUseDisplay)
-        if prior != display.state { updateIcon() }
+        let priorPanel = display.panelState
+        let closed = ClamshellStateReader.isClosed()
+        display.update(enabled: canUseDisplay, lidClosed: closed)
+        if prior != display.state || priorPanel != display.panelState { updateIcon() }
         if test != nil {
             let finished = test?.record(
-                closed: ClamshellStateReader.isClosed(),
+                closed: closed,
                 awake: power == .on && Date().timeIntervalSince(lastCheck) < 5,
-                screen: display.state.ready
+                screen: display.state.ready, panel: display.panelState
             )
             if finished == true { finishTest(reveal: true) }
         }
@@ -85,7 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard target == requested else { recheck(); return }
         lastCheck = Date()
         power = result
-        display.update(enabled: canUseDisplay)
+        display.update(enabled: canUseDisplay, lidClosed: ClamshellStateReader.isClosed())
         updateIcon()
         guard quitting else { return }
         if result == .failed(enabling: false) && !terminatingSignal {
@@ -110,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !quitting {
             quitting = true
             if test != nil { finishTest(reveal: false) }
-            display.update(enabled: false)
+            display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed())
             recheck()
         }
         return .terminateLater
@@ -118,15 +126,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
-        display.update(enabled: false)
+        display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed())
     }
 
     private func updateIcon() {
         let symbol: String
         if issue { symbol = "exclamationmark.triangle.fill" }
-        else if power == .checking || display.state == .preparing { symbol = "ellipsis.circle" }
+        else if power == .checking || display.state == .preparing || display.panelState == .switching { symbol = "ellipsis.circle" }
         else { symbol = power == .on ? "sun.max.fill" : "moon.zzz" }
-        let info = "benihime\n\(power.description)\n\(display.state.description)"
+        let info = "benihime\n\(power.description)\n\(display.state.description)\n\(display.panelState.description)"
         guard let button = statusItem.button else { return }
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: info)
         button.contentTintColor = issue ? .systemOrange : (power == .on ? .systemPink : nil)
@@ -148,13 +156,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.sectionHeader(title: "benihime"))
         add(power.description, symbol: "power")
         add(display.state.description, symbol: "display.2")
+        add(display.panelState.description, symbol: "laptopcomputer")
         if ProcessInfo.processInfo.thermalState == .serious || ProcessInfo.processInfo.thermalState == .critical {
             add("高温です。OFF にして冷ましてください", symbol: "thermometer.sun.fill")
         }
         menu.addItem(.separator())
         add(preferences.awake ? "スリープ防止を OFF にする" : "スリープ防止を ON にする",
             action: #selector(togglePower), symbol: preferences.awake ? "moon.zzz" : "sun.max.fill")
-        let virtual = add("仮想画面と消灯防止を使う", action: #selector(toggleDisplay))
+        let virtual = add("仮想画面を維持し、閉じたら内蔵画面を消す", action: #selector(toggleDisplay))
         virtual.state = preferences.virtualDisplay ? .on : .off
         if issue { add("状態を再確認", action: #selector(retry), symbol: "arrow.clockwise") }
         menu.addItem(.separator())
@@ -170,7 +179,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         preferences.awake.toggle()
         if test != nil { finishTest(reveal: true) }
         power = .checking
-        display.update(enabled: false)
+        display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed())
         updateIcon()
         recheck()
     }
@@ -178,12 +187,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func toggleDisplay() {
         preferences.virtualDisplay.toggle()
         if test != nil { finishTest(reveal: true) }
-        display.update(enabled: canUseDisplay)
+        display.update(enabled: canUseDisplay, lidClosed: ClamshellStateReader.isClosed())
         updateIcon()
     }
 
     @objc private func retry() {
-        if display.state.needsAttention { display.update(enabled: false) }
+        if display.state.needsAttention { display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed()) }
         recheck()
     }
 

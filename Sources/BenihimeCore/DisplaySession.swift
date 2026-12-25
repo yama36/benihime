@@ -39,6 +39,7 @@ enum DisplayRoute: Equatable {
 protocol DisplayDriver: AnyObject {
     var available: Bool { get }
     var connected: Bool { get }
+    var virtualID: CGDirectDisplayID? { get }
     func connect() -> Bool
     func route() -> DisplayRoute
     func mirror(panel: CGDirectDisplayID) -> Bool
@@ -52,10 +53,18 @@ final class MacDisplayDriver: DisplayDriver {
     var available: Bool { BHVirtualScreen.available }
     var connected: Bool { screen != nil }
 
-    private static func onlineDisplays() -> [CGDirectDisplayID]? {
+    var virtualID: CGDirectDisplayID? { screen?.displayID }
+
+    static func isDrawing(_ id: CGDirectDisplayID) -> Bool {
+        CGDisplayIsOnline(id) != 0 && CGDisplayIsActive(id) != 0 &&
+            CGDisplayIsAsleep(id) == 0 && !CGDisplayBounds(id).isEmpty
+    }
+
+    static func onlineDisplays() -> [CGDirectDisplayID]? {
         var ids = [CGDirectDisplayID](repeating: 0, count: 32)
         var count: UInt32 = 0
-        guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success else { return nil }
+        guard CGGetOnlineDisplayList(UInt32(ids.count), &ids, &count) == .success,
+              count < ids.count else { return nil }
         return Array(ids.prefix(Int(count)))
     }
 
@@ -75,8 +84,7 @@ final class MacDisplayDriver: DisplayDriver {
     func route() -> DisplayRoute {
         guard let id = screen?.displayID, let ids = Self.onlineDisplays(),
               ids.contains(id), CGDisplayIsOnline(id) != 0 else { return .disconnected }
-        guard CGDisplayIsActive(id) != 0, CGDisplayIsAsleep(id) == 0,
-              !CGDisplayBounds(id).isEmpty else { return .inactive }
+        guard Self.isDrawing(id) else { return .inactive }
 
         let others = ids.filter { $0 != id }
         if others.isEmpty { return .standalone }
@@ -110,7 +118,11 @@ final class MacDisplayDriver: DisplayDriver {
 
 public final class DisplaySession {
     public static var apiAvailable: Bool { BHVirtualScreen.available }
+    public static var panelControlAvailable: Bool { MacPanelDriver.canConfigure }
+    public static var brightnessControlAvailable: Bool { MacPanelDriver.canAdjustBrightness }
     public private(set) var state: DisplayState = .off
+    public private(set) var panelState: PanelState = .normal
+    private let panel: PanelSession?
     private let driver: DisplayDriver
     private let assertion: DisplayAwakeAssertion
     private var missingSince: TimeInterval?
@@ -118,64 +130,88 @@ public final class DisplaySession {
     private var mirrorAttempt: TimeInterval?
 
     public convenience init() {
-        self.init(driver: MacDisplayDriver(), assertion: DisplayAwakeAssertion())
+        self.init(driver: MacDisplayDriver(), assertion: DisplayAwakeAssertion(),
+                  panel: PanelSession(driver: MacPanelDriver(), defaults: .standard))
     }
 
-    init(driver: DisplayDriver, assertion: DisplayAwakeAssertion) {
+    init(driver: DisplayDriver, assertion: DisplayAwakeAssertion, panel: PanelSession? = nil) {
+        self.panel = panel
         self.driver = driver
         self.assertion = assertion
     }
 
     @discardableResult
-    public func update(enabled: Bool, now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> DisplayState {
-        state = refresh(enabled: enabled, now: now)
+    public func update(
+        enabled: Bool, lidClosed: Bool? = nil, now: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> DisplayState {
+        let closing = enabled && lidClosed == true
+        if !closing {
+            panel?.restore(open: lidClosed == false, endCycle: !enabled || lidClosed == false, now: now)
+        }
+        let output = refresh(enabled: enabled, now: now)
+        state = output.state
+        if closing {
+            if let id = output.drawingVirtual {
+                panel?.close(keeping: id, now: now)
+            } else {
+                // A vanished or non-drawing virtual screen is never a
+                // reason to leave the only physical screen disabled.
+                panel?.restore(open: false, endCycle: false, now: now)
+            }
+        }
+        panelState = panel?.state ?? .normal
+        if enabled && lidClosed == nil && panelState == .normal { panelState = .sensorUnknown }
         return state
     }
 
-    private func refresh(enabled: Bool, now: TimeInterval) -> DisplayState {
+    // A virtual desktop can be drawing even if its mirrored output is not
+    // ready. Only loss of the desktop itself should cancel panel dimming.
+    private func refresh(
+        enabled: Bool, now: TimeInterval
+    ) -> (state: DisplayState, drawingVirtual: CGDirectDisplayID?) {
         guard enabled else {
             driver.disconnect()
             missingSince = nil
             reconnectAt = 0
             mirrorAttempt = nil
-            return assertion.setActive(false) ? .off : .releaseFailed
+            return (assertion.setActive(false) ? .off : .releaseFailed, nil)
         }
-        guard assertion.setActive(true) else { return .assertionFailed }
-        guard driver.available else { return .unsupported }
+        guard assertion.setActive(true) else { return (.assertionFailed, nil) }
+        guard driver.available else { return (.unsupported, nil) }
         if !driver.connected {
-            guard now >= reconnectAt else { return .unavailable }
+            guard now >= reconnectAt else { return (.unavailable, nil) }
             guard driver.connect() else {
                 reconnectAt = now + 30
-                return .unavailable
+                return (.unavailable, nil)
             }
             mirrorAttempt = nil
             missingSince = nil
         }
         let route = driver.route()
         if route != .disconnected { missingSince = nil }
-        if case .needsMirror(let panel) = route {
-            // Avoid repeatedly reconfiguring a display if WindowServer
-            // rejects the transaction or a full-screen app is using it.
-            if let attempted = mirrorAttempt, now < attempted + 30 {
-                return now < attempted + 4 && state == .preparing ? .preparing : .mirrorFailed
-            }
-            mirrorAttempt = now
-            return driver.mirror(panel: panel) ? .preparing : .mirrorFailed
-        }
         switch route {
         case .disconnected:
             // A new display may take a moment to appear in WindowServer.
             let start = missingSince ?? now
             missingSince = start
-            guard now - start >= 6 else { return .preparing }
+            guard now - start >= 6 else { return (.preparing, nil) }
             driver.disconnect()
             reconnectAt = now + 10
-            return .unavailable
-        case .inactive: return .notDrawing
-        case .mirrored: mirrorAttempt = nil; return .mirrored
-        case .standalone: mirrorAttempt = nil; return .standalone
-        case .extended: return .extended
-        case .needsMirror: return .mirrorFailed
+            return (.unavailable, nil)
+        case .inactive: return (.notDrawing, nil)
+        case .mirrored, .standalone:
+            mirrorAttempt = nil
+            return (route == .mirrored ? .mirrored : .standalone, driver.virtualID)
+        case .extended: return (.extended, driver.virtualID)
+        case .needsMirror(let id):
+            // Give an in-flight detach a chance to settle before mirroring again.
+            if panel?.isDisabling(id, now: now) == true { return (.preparing, driver.virtualID) }
+            if let attempted = mirrorAttempt, now < attempted + 30 {
+                let pending = now < attempted + 4 && state == .preparing
+                return (pending ? .preparing : .mirrorFailed, driver.virtualID)
+            }
+            mirrorAttempt = now
+            return (driver.mirror(panel: id) ? .preparing : .mirrorFailed, driver.virtualID)
         }
     }
 }

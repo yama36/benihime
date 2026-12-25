@@ -51,6 +51,12 @@ fake_agent() {
         *) exit 94 ;;
     esac
 }
+fake_restore() {
+    [[ "$1" == --restore-brightness && -f "$LAB/SavedPanelBrightness" ]] || exit 96
+    [[ ! -e "$LAB/restore-fails" ]] || return 97
+    [[ ! -e "$LAB/restore-ignored" ]] || return 0
+    /bin/mv "$LAB/SavedPanelBrightness" "$LAB/restored"
+}
 fake_defaults() {
     case "$1" in
         read) [[ -e "$LAB/$3" ]] || return 1; /bin/cat "$LAB/$3" ;;
@@ -74,6 +80,7 @@ def run_tests(lab):
         substitutions = {
             "/usr/bin/sudo ": "fake_admin ",
             "/usr/bin/defaults ": "fake_defaults ",
+            '"$app/Contents/MacOS/benihime" --restore-brightness': "fake_restore --restore-brightness",
             "/usr/bin/pgrep ": "/usr/bin/false ",
             "/usr/bin/pmset ": "fake_power ",
             "/usr/sbin/ioreg ": "fake_registry ",
@@ -94,7 +101,7 @@ def run_tests(lab):
         for old, new in substitutions.items():
             text = text.replace(old, new)
         for forbidden in ["/usr/bin/sudo ", "/usr/bin/pmset ", "/bin/launchctl ", "/private/etc/sudoers.d/",
-                          "/Library/PrivilegedHelperTools/", "/usr/bin/defaults "]:
+                          "/Library/PrivilegedHelperTools/", "/usr/bin/defaults ", '"$app/Contents/MacOS/benihime" --restore-brightness']:
             assert forbidden not in text
         (scripts / file).write_text(FAKES + text)
 
@@ -146,13 +153,21 @@ def run_tests(lab):
     assert "helper changed" in run(action="uninstall", succeeds=False)
     helper.write_bytes(old[1])
     run()
+    backup = lab / "SavedPanelBrightness"
+    backup.write_text("0.625")
+    for mode in ["restore-fails", "restore-ignored"]:
+        (lab / mode).touch()
+        assert "輝度" in run(action="uninstall", succeeds=False)
+        assert app.exists() and backup.exists() and rule.exists() and helper.exists()
+        (lab / mode).unlink()
     run(action="uninstall")
+    assert not backup.exists() and (lab / "restored").read_text() == "0.625"
     assert not any(path.exists() for path in files)
     run(action="uninstall")
     app.symlink_to(home)
     assert "シンボリックリンク" in run(succeeds=False)
     assert home.is_dir()
-    print("OK  isolated install, ON, OFF update, failed start, rollback, tamper checks and removal")
+    print("OK  isolated install, ON, OFF update, failed start, rollback, tamper checks, brightness recovery and removal")
 
 
 if __name__ == "__main__":

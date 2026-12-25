@@ -7,19 +7,28 @@ if options == ["--status"] {
     print("SleepDisabled: \(SleepStateReader.isDisabled().map { $0 ? "1" : "0" } ?? "unknown")")
     print("AppleClamshellState: \(ClamshellStateReader.isClosed().map { $0 ? "closed" : "open" } ?? "unknown")")
     print("CGVirtualDisplay API: \(DisplaySession.apiAvailable ? "available" : "unsupported")")
+    print("Internal display API: \(DisplaySession.panelControlAvailable ? "available" : "unsupported")")
+    print("Brightness API: \(DisplaySession.brightnessControlAvailable ? "available" : "unsupported")")
     exit(0)
 }
-if !options.isEmpty {
-    print("使い方  benihime [--status]\n--status  設定や画面を変更せずに動作環境を確認します。")
+let restoring = options == ["--restore-brightness"]
+if !options.isEmpty && !restoring {
+    print("使い方  benihime [--status | --restore-brightness]\n--status  設定や画面を変更せずに動作環境を確認します。\n--restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。")
     exit(options == ["--help"] || options == ["-h"] ? 0 : 64)
 }
 guard getuid() != 0, geteuid() != 0, SleepStateReader.hasInternalBattery() else {
     fputs("benihime は内蔵バッテリーのある MacBook の一般ユーザー専用です。\n", stderr)
-    exit(0)
+    exit(restoring ? 1 : 0)
 }
 guard let lock = SessionLock() else {
     fputs("benihime は起動済みか、起動用ファイルを作成できません。\n", stderr)
-    exit(0)
+    exit(restoring ? 1 : 0)
+}
+if restoring {
+    guard ClamshellStateReader.isClosed() == false else { exit(1) }
+    let display = DisplaySession()
+    display.update(enabled: false, lidClosed: false)
+    exit(display.panelState == .normal ? 0 : 1)
 }
 MainActor.assumeIsolated {
     let app = NSApplication.shared

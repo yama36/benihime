@@ -8,14 +8,16 @@ public struct LidCheck: Encodable {
         let closed: Bool?
         let awake: Bool
         let screen: Bool
+        let panel: PanelState
     }
 
     private enum CodingKeys: String, CodingKey { case format, session, samples }
 
-    public let format = "benihime/1"
+    public let format = "benihime/2"
     public let session = UUID().uuidString
     private(set) var samples: [Sample] = []
     private var sawClosed = false
+    private var reopenedAt: Int64?
 
     public init() {}
 
@@ -23,11 +25,19 @@ public struct LidCheck: Encodable {
         FileManager.default.temporaryDirectory.appendingPathComponent("benihime-\(session).html")
     }
 
-    public mutating func record(closed: Bool?, awake: Bool, screen: Bool, at date: Date = Date()) -> Bool {
+    public mutating func record(
+        closed: Bool?, awake: Bool, screen: Bool, panel: PanelState, at date: Date = Date()
+    ) -> Bool {
         let time = Int64(date.timeIntervalSince1970 * 1000)
-        samples.append(Sample(time: time, closed: closed, awake: awake, screen: screen))
+        samples.append(Sample(time: time, closed: closed, awake: awake, screen: screen, panel: panel))
         if closed == true { sawClosed = true }
-        return (sawClosed && closed == false) || samples.count >= 301 ||
+        if sawClosed && closed == false {
+            // Allow WindowServer to bring the panel back and re-mirror.
+            let start = reopenedAt ?? time
+            reopenedAt = start
+            if (panel == .normal && screen) || time - start >= 10_000 { return true }
+        }
+        return samples.count >= 301 ||
             time - (samples.first?.time ?? time) >= 300_000
     }
 
