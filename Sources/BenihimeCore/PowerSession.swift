@@ -87,11 +87,39 @@ public struct Preferences {
 
     public var awake: Bool {
         get { defaults.bool(forKey: "Awake") }
-        nonmutating set { defaults.set(newValue, forKey: "Awake") }
+        nonmutating set {
+            defaults.set(newValue, forKey: "Awake")
+            defaults.removeObject(forKey: "StopReason")
+            defaults.synchronize()
+        }
     }
 
     public var virtualDisplay: Bool {
         get { defaults.bool(forKey: "VirtualDisplay") }
         nonmutating set { defaults.set(newValue, forKey: "VirtualDisplay") }
+    }
+
+    public var autoOff: AutoOffSettings {
+        get {
+            guard let data = defaults.data(forKey: "AutoOff"),
+                  let settings = try? JSONDecoder().decode(AutoOffSettings.self, from: data),
+                  settings.isValid else { return AutoOffSettings() }
+            return settings
+        }
+        nonmutating set {
+            guard newValue.isValid, let data = try? JSONEncoder().encode(newValue) else { return }
+            defaults.set(data, forKey: "AutoOff")
+            defaults.synchronize()
+        }
+    }
+
+    public var stopReason: StopReason? {
+        defaults.string(forKey: "StopReason").flatMap(StopReason.init(rawValue:))
+    }
+
+    public func stop(for reason: StopReason) {
+        defaults.set(false, forKey: "Awake")
+        defaults.set(reason.rawValue, forKey: "StopReason")
+        defaults.synchronize()
     }
 }

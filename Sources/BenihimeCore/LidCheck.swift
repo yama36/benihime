@@ -9,11 +9,12 @@ public struct LidCheck: Encodable {
         let awake: Bool
         let screen: Bool
         let panel: PanelState
+        let heat: HeatLevel
     }
 
     private enum CodingKeys: String, CodingKey { case format, session, samples }
 
-    public let format = "benihime/2"
+    public let format = "benihime/3"
     public let session = UUID().uuidString
     private(set) var samples: [Sample] = []
     private var sawClosed = false
@@ -26,10 +27,11 @@ public struct LidCheck: Encodable {
     }
 
     public mutating func record(
-        closed: Bool?, awake: Bool, screen: Bool, panel: PanelState, at date: Date = Date()
+        closed: Bool?, awake: Bool, screen: Bool, panel: PanelState,
+        heat: HeatLevel, at date: Date = Date()
     ) -> Bool {
         let time = Int64(date.timeIntervalSince1970 * 1000)
-        samples.append(Sample(time: time, closed: closed, awake: awake, screen: screen, panel: panel))
+        samples.append(Sample(time: time, closed: closed, awake: awake, screen: screen, panel: panel, heat: heat))
         if closed == true { sawClosed = true }
         if sawClosed && closed == false {
             // Allow WindowServer to bring the panel back and re-mirror.

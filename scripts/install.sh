@@ -58,7 +58,8 @@ make_agent "$stage/agent.plist"
 print -r -- "導入先  $app" " / $agent"
 print -r -- "許可する操作  /private/etc/sudoers.d/benihime"
 /bin/cat "$stage/sudoers"
-print -r -- "初回はスリープ防止と仮想画面が ON になります。通気のよい机の上で使ってください。"
+print -r -- "初回はスリープ防止・省電力の仮想画面・自動 OFF が ON になります。"
+print -r -- "通気のよい机の上で使い、カバンに入れる前に Air をスリープさせてください。"
 /usr/bin/sudo -v
 stop_and_restore
 [[ "$(sleep_disabled)" == 0 ]] || fail "SleepDisabled を確認できません。"
@@ -72,9 +73,10 @@ agent_replaced=1
 /bin/mv "$stage/agent.plist" "$agent"
 /bin/launchctl enable "$domain/$label" || fail "ログイン起動を有効にできませんでした。"
 /bin/launchctl bootstrap "$domain" "$agent" || fail "LaunchAgent を起動できませんでした。"
-desired="$(/usr/bin/defaults read "$label" Awake 2>/dev/null || print 1)"
 for attempt in {1..30}; do
     /bin/sleep 0.5
+    # A thermal or battery stop during launch must not trigger a rollback.
+    desired="$(/usr/bin/defaults read "$label" Awake 2>/dev/null || print 1)"
     if /bin/launchctl print "$domain/$label" | /usr/bin/grep -E '^[[:space:]]*state = running' >/dev/null &&
        [[ "$(sleep_disabled)" == "$desired" ]]; then
         success=1
@@ -83,4 +85,4 @@ for attempt in {1..30}; do
 done
 (( success )) || fail "起動後の SleepDisabled を確認できません。$log_dir/stderr.log を確認してください。"
 print -r -- "benihime を導入しました。SleepDisabled=$desired"
-print -r -- "仮想画面の状態はメニューバーから確認してください。"
+print -r -- "画面の状態と自動 OFF の設定はメニューバーから確認してください。"

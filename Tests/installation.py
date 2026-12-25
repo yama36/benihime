@@ -37,11 +37,18 @@ fake_agent() {
         print)
             if [[ "$2" == "gui/$UID" ]]; then return 0; fi
             [[ -f "$LAB/running" ]] || return 1
+            if [[ -f "$LAB/pending-stop" ]]; then
+                print 0 > "$LAB/sleep"
+                print 0 > "$LAB/Awake"
+                print 0 > "$LAB/ManagedSleepDisabled"
+                /bin/rm -f "$LAB/pending-stop"
+            fi
             print "state = running" ;;
         bootstrap)
             [[ ! -e "$LAB/no-start" ]] || return 92
             [[ -f "$3" && -f "$LAB/rules/benihime" ]] || return 93
             touch "$LAB/running"
+            if [[ -f "$LAB/stop-during-install" ]]; then touch "$LAB/pending-stop"; fi
             local enabled=1
             if [[ -f "$LAB/Awake" ]]; then enabled=$(<"$LAB/Awake"); fi
             print "$enabled" > "$LAB/sleep"
@@ -141,7 +148,11 @@ def run_tests(lab):
     assert rule.stat().st_mode & 0o777 == 0o440
     assert helper.stat().st_mode & 0o777 == 0o755
 
-    (lab / "Awake").write_text("0\n")
+    (lab / "stop-during-install").touch()
+    run()
+    assert all(path.exists() for path in files)
+    assert sleep.read_text().strip() == "0" and (lab / "Awake").read_text().strip() == "0"
+    (lab / "stop-during-install").unlink()
     run()
     assert sleep.read_text().strip() == "0"
     old = (rule.read_bytes(), helper.read_bytes())
@@ -167,7 +178,7 @@ def run_tests(lab):
     app.symlink_to(home)
     assert "シンボリックリンク" in run(succeeds=False)
     assert home.is_dir()
-    print("OK  isolated install, ON, OFF update, failed start, rollback, tamper checks, brightness recovery and removal")
+    print("OK  isolated install, ON, auto-OFF at launch, OFF update, failed start, rollback, tamper checks, brightness recovery and removal")
 
 
 if __name__ == "__main__":

@@ -79,6 +79,7 @@ summary{font-size:16px;cursor:pointer;font-weight:600}
 #pulse i{display:block;width:100%;max-width:8px;border-radius:10px;height:100%;background:linear-gradient(#ffbd97,#fa4563);transform:scaleY(.15)}
 #record{width:100%;height:57px;font-weight:650;font-size:17px;color:#31151f;background:#ffb6c5;border-radius:12px;margin:25px 0 12px}
 #record:hover{background:#ffced6}
+#record:disabled{opacity:.6;cursor:default}
 .stat{font:500 13px/1.6 var(--mono);color:#f5e8f0}
 ol{margin:4px 0 0;padding:0;list-style:none;counter-reset:steps}
 li{counter-increment:steps;display:grid;grid-template-columns:auto 1fr;gap:14px;padding:14px 0}
@@ -184,7 +185,7 @@ benihime</a>
 </div>
 <aside class="notice">
 <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" fill="none" stroke-linecap="round" aria-hidden="true"><path d="M9 13V5a3 3 0 0 1 6 0v8a5 5 0 1 1-6 0Z"/><path d="M12 9v8M18 5h2M18 9h2"/><circle cx="12" cy="17" r="1.5" fill="currentColor"/></svg>
-<p><strong>リュックに入れる前に OFF にしてください。</strong> 蓋を閉じても発熱し、バッテリーを消費します。使用中は通気のよい硬い机の上に置き、布やバッグで覆わないでください。</p>
+<p><strong>カバンに入れる前に「持ち運び前にスリープ…」を選び、Air が眠ったことを確認してください。</strong> 自動 OFF が有効でも収納中の稼働は避け、使用中は通気のよい硬い机の上に置いてください。</p>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
@@ -193,11 +194,24 @@ benihime</a>
 <p class="small">MacBook のターミナルで実行します。ソース ZIP を受け取った場合は、展開したフォルダで <code>./scripts/install.sh</code> を実行してください。インストーラに sudo は付けません。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>メニューバーで確認</h3><p>初回はスリープ防止と仮想画面が ON です。太陽のアイコンをクリックして「ミラーリング中」を確認します。月は OFF、警告マークは確認が必要な状態です。</p></div>
-<div class="card"><h3><span class="step">02</span>蓋を閉じるとき</h3><p>「仮想画面を維持し、閉じたら内蔵画面を消す」が有効なら、蓋の開閉に合わせて内蔵画面を消灯・復旧します。ターミナルの処理だけなら、この項目を外せます。</p></div>
+<div class="card"><h3><span class="step">02</span>蓋を閉じるとき</h3><p>「仮想画面を維持し、閉じたら内蔵画面を消す」が有効なら、蓋の開閉に合わせて内蔵画面を消灯・復旧します。使用前に<a href="#auto-off">自動 OFF の条件</a>も確認してください。</p></div>
 </div>
+</div>
+<div class="section" id="auto-off">
+<h2>自動 OFF の条件を選ぶ</h2>
+<p>メニューバーの <strong>「自動 OFF の設定…」</strong> を開き、条件を選んで「保存」を押します。初期設定では、次のどちらかを満たすと仮想画面とスリープ防止を停止します。</p>
+<div class="cols">
+<div class="card"><h3><span class="step">熱状態</span>閉じて「やや高い」が 60 秒</h3><p>蓋を開けたり通常に戻ったりすると、時間を数え直します。「高い」「非常に高い」では、蓋を開けていてもすぐに停止します。</p></div>
+<div class="card"><h3><span class="step">バッテリー</span>残量が 20% 以下</h3><p>バッテリー駆動中だけ判定します。電源アダプタの使用中や、残量を取得できないときは、この条件では停止しません。</p></div>
+</div>
+<details class="details"><summary>選べるしきい値と自動 OFF の無効化</summary>
+<p>熱状態は「やや高い以上」「高い以上」「非常に高い」から選びます。「やや高い」の継続時間は、すぐ・30・60・120・300 秒の 5 段階です。macOS の熱状態を使うため、温度を度数で指定する機能はありません。</p>
+<p>バッテリー残量は 5・10・15・20・25・30・40・50% から選びます。片方の条件だけを使うには、もう片方を「使わない」にします。自動 OFF そのものを無効にすると、benihime はどちらの条件でも自動停止しません。</p></details>
+<details class="details"><summary>停止した後に再開する</summary><p>停止理由はメニューに表示されます。蓋を閉じているときは設定を解除した後、Air にスリープを要求します。冷却または充電してから「スリープ防止を ON にする」を選び、画面操作の進み具合を確かめます。スリープ中は Air 上の処理が中断されます。</p></details>
 </div>
 <div class="section">
 <h2>使う前に</h2>
+<details class="details"><summary>スカイダイブで画面を操作する</summary><p>省電力のため仮想画面は 1280 × 800 の等倍、30 Hz を要求します。作成できない場合は同じ解像度で 60 Hz を試します。実際のモードはメニューで確認できます。画面を切り替えた後にウインドウの位置を確認し、操作が終わったら OFF にしてください。</p></details>
 <details class="details"><summary>内蔵画面の消灯と復旧</summary><p>仮想画面の描画を確認した後、macOS が内蔵画面を休止していればそのままにします。表示が続いている場合は内蔵画面を一時的に無効化します。無効化できない場合や外部モニターがある場合は内蔵画面の輝度を 0 にします。輝度 0 はパネルの電源断を保証しません。</p><p>蓋を開けると内蔵画面を戻し、輝度を変更した場合は元の値に戻します。OFF や終了時にも復旧します。確認できない場合はメニューに警告が出ます。</p></details>
 <details class="details"><summary>AI エージェントとブラウザを使う</summary><p>MacBook にログインし、テザリングや遠隔接続を確かめ、操作するブラウザを手前に出します。初回は外部モニターを外し、メニューの「蓋を閉じるテストを開始…」で動作を確認してください。画面ロック、FileVault、ネットワークの切断、OS の保護機能は制御しません。閉じただけではロックされない場合もあるので、端末は手元で管理してください。</p></details>
 <details class="details"><summary>導入されるものと権限</summary><p>ユーザーの Applications にアプリ、Library/LaunchAgents に自動起動設定を置きます。管理者認証で <code>/Library/PrivilegedHelperTools/benihime-pmset</code> と <code>/etc/sudoers.d/benihime</code> を導入します。パスワードなしで許可するのは導入したユーザーによる、このヘルパーの <code>on</code> と <code>off</code> だけです。画面収録やキーボード監視は行いません。</p></details>
@@ -222,15 +236,15 @@ benihime</a>
 <div class="card">
 <ol>
 <li><div><strong>机の上で蓋を閉じる</strong><p>外部画面を外し、エージェントで処理を開始します。閉じた後、10秒ほど待ちます。</p></div></li>
-<li><div><strong>別の端末から操作を依頼</strong><p>Computer Use などに「benihime の『操作を記録』を押して、表示された時刻を教えて」と頼みます。</p></div></li>
-<li><div><strong>45秒以上経ってから開ける</strong><p>元の明るさに戻ることを確認します。最大10秒ほどで Finder に表示される <code>lid-check.json</code> を下の欄へドラッグし、消灯方法と操作結果を確認します。</p></div></li>
+<li><div><strong>別の端末から操作を依頼</strong><p>スカイダイブなどに「benihime の『操作を記録』を押して、表示された時刻を教えて」と頼みます。</p></div></li>
+<li><div><strong>45秒以上経ってから開ける</strong><p>元の明るさに戻ることを確認します。最大10秒ほどで Finder に表示される <code>lid-check.json</code> を下の欄へドラッグし、消灯方法、熱状態、操作結果を確認します。</p></div></li>
 </ol>
 </div>
 </div>
 <h2>MacBook の記録と照合する</h2>
 <label class="file-zone" id="drop"><input id="log" type="file" accept=".json,application/json" aria-label="記録ファイルを選ぶ"><strong>lid-check.json を選ぶか、ここにドロップ</strong><span class="small">処理はこのブラウザ内で完結します。ページを再読み込みすると操作記録が消えます。</span></label>
 <div id="result" class="result" aria-live="polite" hidden><h3 id="verdict"></h3><p id="reason"></p></div>
-<details class="details"><summary>判定方法と保存場所</summary><p>蓋を閉じた状態が30秒以上続き、約1秒ごとの記録に3秒以上の空白がなく、画面切り替え直後の3秒を除いてスリープ防止、仮想画面、内蔵画面の休止・無効化・輝度 0 のいずれかを調べます。蓋を開いた後の復旧も確認します。内蔵画面の状態は macOS からの読み取りで、光量や消費電力の実測は行いません。ブラウザの描画間隔も3秒未満で、閉じている間の操作が1回以上必要です。判定はこの試行に限ります。スリープが一度もなかったことや、エージェント自体の進行は別途ログで確かめてください。</p><p>最後のテストは <code>~/Library/Logs/benihime/lid-check.json</code> に保存されます。入っているのはテスト用 ID、時刻、蓋の状態、電源設定と画面の確認結果だけです。ボタンを誰が押したかは区別しません。</p></details>
+<details class="details"><summary>判定方法と保存場所</summary><p>蓋を閉じた状態が30秒以上続き、約1秒ごとの記録に3秒以上の空白がなく、画面切り替え直後の3秒を除いてスリープ防止、仮想画面、内蔵画面の休止・無効化・輝度 0 のいずれかを調べます。蓋を開いた後の復旧も確認します。内蔵画面の状態は macOS からの読み取りで、光量や消費電力の実測は行いません。ブラウザの描画間隔も3秒未満で、閉じている間の操作が1回以上必要です。判定はこの試行に限ります。スリープが一度もなかったことや、エージェント自体の進行は別途ログで確かめてください。</p><p>最後のテストは <code>~/Library/Logs/benihime/lid-check.json</code> に保存されます。入っているのはテスト用 ID、時刻、蓋の状態、熱状態、電源設定と画面の確認結果だけです。「高い」以上の熱状態が記録されたときは、自動 OFF の設定にかかわらず結果に警告を表示します。ボタンを誰が押したかは区別しません。</p></details>
 </section>
 <section id="recovery" hidden>
 <div class="intro"><div class="eyebrow">RECOVERY</div><h1>通常のスリープに戻す。</h1><p>まず蓋を開け、作業を保存してください。メニューバーで「スリープ防止を OFF にする」を選ぶと、仮想画面も終了します。</p></div>
@@ -255,7 +269,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 <div class="section">
 <h2>内蔵画面が暗いままのとき</h2>
-<p>蓋を開けて数秒待ち、キーボードで明るさを上げてください。アプリが異常終了していたら、蓋を開けたまま再起動すると保存済みの輝度を復旧します。アプリの停止後は、次のコマンドでも復旧できます。</p>
+<p>蓋を開けて数秒待ち、キーボードで明るさを上げてください。アプリが異常終了していたら、蓋を開けたままアプリを再起動すると保存済みの輝度を復旧します。アプリの停止後は、次のコマンドでも復旧できます。</p>
 <div class="codebox"><pre>~/Applications/benihime.app/Contents/MacOS/benihime --restore-brightness</pre><button class="copy">コピー</button></div>
 </div>
 <div class="section">
@@ -264,27 +278,31 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.1.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.2.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {
     const fail = reason => ({ok:false,reason});
-    if (!data || data.format !== 'benihime/2' || typeof data.session !== 'string' ||
+    if (!data || data.format !== 'benihime/3' || typeof data.session !== 'string' ||
         !Array.isArray(data.samples) || data.samples.length > 301) {
         return fail('このバージョンで記録した lid-check.json を選んでください。');
     }
     if (!session) return fail('アプリのメニューバーからテストを開始し、自動で開いたページを使ってください。');
     if (data.session !== session) return fail('別のテストの記録です。今回のテストで開いたタブとファイルを使ってください。');
     const s = data.samples;
+    const heat = ['nominal','fair','serious','critical'];
     if (!s.length || !s.every((row,i) => row && Number.isSafeInteger(row.time) && row.time > 0 &&
         (!i || row.time > s[i-1].time) && (row.closed == null || typeof row.closed === 'boolean') &&
-        typeof row.awake === 'boolean' && typeof row.screen === 'boolean' && typeof row.panel === 'string')) return fail('記録が空か、データ形式が正しくありません。');
+        typeof row.awake === 'boolean' && typeof row.screen === 'boolean' && typeof row.panel === 'string' && heat.includes(row.heat))) return fail('記録が空か、データ形式が正しくありません。');
     const start = s.findIndex(r => r.closed === true);
     if (start < 0) return fail('蓋を閉じた記録が見つかりません。メニューバーからテストを開始してください。');
     if (start === 0 || s[start-1].closed !== false || s.at(-1).closed !== false) return fail('開いた状態から閉じて再び開くまでの記録が必要です。5分以内にテストを終えてください。');
     const end = s.findIndex((r,i) => i > start && r.closed === false);
     const closed = s.slice(start,end);
     if (closed.some(r => r.closed !== true) || s.slice(end).some(r => r.closed !== false)) return fail('途中で蓋の状態を確認できませんでした。もう一度試してください。');
+    const peak = Math.max(...closed.map(r => heat.indexOf(r.heat)));
+    const level = ['通常','やや高い','高い','非常に高い'][peak];
+    if (peak >= 2) return fail('閉じている間の熱状態が「' + level + '」に達しました。スリープ防止を OFF にして、通気のよい机の上で冷ましてください。');
     const first = closed[0].time, last = closed.at(-1).time;
     const duration = Math.floor((last - first)/1000);
     const observed = s.slice(start-1);
@@ -301,7 +319,7 @@ function checkRecording(data, session, frames, clicks) {
     if (s.at(-1).panel !== 'normal') return fail('蓋を開けた後の内蔵画面の復旧を確認できません。蓋を開けたままメニューの状態と明るさを確認してください。');
     if (!s.at(-1).screen) return fail('蓋を開けた後に仮想画面を確認できません。メニューでミラーリングの状態を確認してください。');
     const method = [...new Set(stable.map(r => methods.get(r.panel)))].join('、');
-    const display = '内蔵画面の記録は「' + method + '」です。蓋を開けると通常の状態に戻りました。';
+    const display = '閉じている間の熱状態は最高で「' + level + '」でした。内蔵画面の記録は「' + method + '」です。蓋を開けると通常の状態に戻りました。';
     const during = time => time >= first+3000 && time <= last;
     const samples = [first+3000,...frames.filter(during),last];
     if (samples.slice(1).some((time,i) => time - samples[i] >= 3000)) return fail(display + 'ブラウザ描画に3秒以上の空白があります。このタブを手前に置いて再試行してください。');
@@ -319,22 +337,26 @@ const pulse = byId('pulse');
 const bars = Array.from({length:42}, () => pulse.appendChild(document.createElement('i')));
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const clock = new Intl.DateTimeFormat('ja-JP',{hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
-let session = '', running = false, lastPaint = 0, animation = 0;
+let session = '', running = false, animation = 0, delay = 0;
 function frame() {
+    if (!running) return;
     const now = Date.now();
-    if (now-lastPaint >= 100) {
-        lastPaint = now;
-        if (!document.hidden && (!frames.length || now-frames.at(-1) >= 250)) {
-            frames.push(now);
-            if (frames.length > 1600) frames.shift();
-        }
+    if (!document.hidden) {
+        frames.push(now);
+        if (frames.length > 1600) frames.shift();
         byId('clock').textContent = clock.format(now);
-        bars.forEach((bar,i) => {
-            const t = reduced.matches ? 0 : now/510;
+        if (!reduced.matches) bars.forEach((bar,i) => {
+            const t = now/510;
             bar.style.transform = 'scaleY(' + (.18 + .8*Math.abs(Math.cos(t-i*.27)*Math.sin(t*.6+i*.19))) + ')';
         });
     }
-    animation = requestAnimationFrame(frame);
+    // Four frame samples a second suffice for the three-second gap check.
+    delay = setTimeout(() => { if (running) animation = requestAnimationFrame(frame); },250);
+}
+function stopFrames() {
+    running = false;
+    clearTimeout(delay);
+    cancelAnimationFrame(animation);
 }
 function route() {
     const tag = location.pathname.match(/\/benihime-([a-f0-9-]+)\.html$/i);
@@ -347,6 +369,7 @@ function route() {
         frames.length = 0;
         byId('latest').textContent = '操作待ち';
         byId('count').textContent = '0 回';
+        byId('record').disabled = false;
         byId('result').hidden = true;
         byId('indicator').textContent = 'テスト用タブ';
         byId('instructions').textContent = 'このページを開いたままテストします。記録は蓋を開けると終了します。制限時間は5分です。';
@@ -356,9 +379,9 @@ function route() {
         if (link.hash === '#' + tab) link.setAttribute('aria-current','page');
         else link.removeAttribute('aria-current');
     });
-    if (tab === 'test' && !running) { running = true; frame(); }
-    if (tab !== 'test' && running) { running = false; cancelAnimationFrame(animation); }
-    if (token === 'install') byId('install').scrollIntoView();
+    if (tab === 'test' && !running && !byId('record').disabled) { running = true; animation = requestAnimationFrame(frame); }
+    if (tab !== 'test' && running) stopFrames();
+    if (token === 'install' || token === 'auto-off') byId(token).scrollIntoView();
     else window.scrollTo({top:0,behavior:'instant'});
 }
 window.addEventListener('hashchange',route);
@@ -391,6 +414,11 @@ async function judge(file) {
         if (file.size > 120000) throw new Error('size');
         result = checkRecording(JSON.parse(await file.text()), session, frames, clicks);
     } catch { result = {ok:false,reason:'ファイルを読み取れません。最新の lid-check.json を選んでください。'}; }
+    if (result.ok) {
+        stopFrames();
+        byId('record').disabled = true;
+        byId('indicator').textContent = 'テスト完了';
+    }
     byId('result').hidden = false;
     byId('result').classList.toggle('good',result.ok);
     byId('verdict').textContent = result.ok ? '閉じた状態での操作を確認しました' : '確認できなかった項目があります';

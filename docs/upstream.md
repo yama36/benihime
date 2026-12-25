@@ -25,6 +25,12 @@
 
 輝度調整には上流の ClosedLidDisplayDimming と同じ DisplayServices を使い、変更前の値の保存、変更後の読み直し、異常終了後の再試行を追加しました。操作対象のディスプレイ ID はプロセスをまたいで保存しません。特権ヘルパーと sudoers には画面操作を追加していません。
 
+## 省電力と自動 OFF
+
+- 仮想画面は 1280 × 800 の等倍で作成し、30 Hz、次に 60 Hz を試します。macOS が報告するモードはメニューで確認できます。
+- [PowerMonitor](../Sources/BenihimeCore/PowerMonitor.swift) で蓋と電源の通知を受け、[EnergyPolicy](../Sources/BenihimeCore/EnergyPolicy.swift) で macOS の熱状態とバッテリー残量を判定します。通常の確認にはレジストリと低頻度の pmset を併用します。
+- [設定画面](../Sources/benihime/AutoOffView.swift)から有効・無効としきい値を保存できます。自動停止時には OFF と理由を先に保存します。手動の持ち運び操作と閉じた状態での自動停止時は、設定の解除を確認し、ログイン中のユーザー権限でスリープを要求します。特権ヘルパーと sudoers の範囲は従来どおりです。
+
 ## 本家の変更を取り込むとき
 
 ```sh

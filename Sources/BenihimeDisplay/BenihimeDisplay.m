@@ -1,5 +1,11 @@
 #import "BenihimeDisplay.h"
 #import <objc/runtime.h>
+#import <IOKit/IOMessage.h>
+#import <IOKit/pwr_mgt/IOPM.h>
+
+BOOL BHIsLidMessage(uint32_t message) {
+    return message == kIOPMMessageClamshellStateChange;
+}
 
 // Private Objective-C messages are confined to this file. Do not link class
 // symbols from the private API: the rest of the app must run without them.
@@ -70,9 +76,9 @@ static BOOL matches(Class cls, SEL selector, const char *result, NSArray<NSStrin
         && matches(display, @selector(displayID), "I", @[]);
 }
 
-- (nullable instancetype)initWithWidth:(unsigned int)width height:(unsigned int)height {
+- (nullable instancetype)initWithWidth:(unsigned int)width height:(unsigned int)height refreshRate:(double)rate {
     self = [super init];
-    if (!self || !BHVirtualScreen.available || !width || !height || width > 4096 || height > 4096) {
+    if (!self || !BHVirtualScreen.available || !width || !height || width > 4096 || height > 4096 || !(rate > 0 && rate <= 60)) {
         return nil;
     }
     @try {
@@ -83,8 +89,8 @@ static BOOL matches(Class cls, SEL selector, const char *result, NSArray<NSStrin
         spec.productID = 0x0101;
         spec.serialNum = 1;
         if (matches([spec class], @selector(setSerialNumber:), "v", @[@"I"])) spec.serialNumber = 1;
-        spec.maxPixelsWide = width * 2;
-        spec.maxPixelsHigh = height * 2;
+        spec.maxPixelsWide = width;
+        spec.maxPixelsHigh = height;
         spec.sizeInMillimeters = CGSizeMake(width * 25.4 / 110, height * 25.4 / 110);
         spec.whitePoint = CGPointMake(0.3127, 0.3290);
         spec.redPrimary = CGPointMake(0.64, 0.33);
@@ -92,10 +98,10 @@ static BOOL matches(Class cls, SEL selector, const char *result, NSArray<NSStrin
         spec.bluePrimary = CGPointMake(0.15, 0.06);
 
         id<BHMode> mode = [(id<BHMode>)[NSClassFromString(@"CGVirtualDisplayMode") alloc]
-                          initWithWidth:width height:height refreshRate:60.0];
+                          initWithWidth:width height:height refreshRate:rate];
         id<BHSettings> settings = [NSClassFromString(@"CGVirtualDisplaySettings") new];
         if (!spec || !mode || !settings) return nil;
-        settings.hiDPI = 1;
+        settings.hiDPI = 0;
         settings.modes = @[mode];
         _screen = [(id<BHDisplay>)[NSClassFromString(@"CGVirtualDisplay") alloc] initWithDescriptor:spec];
         if (!_screen || ![_screen applySettings:settings]) return nil;

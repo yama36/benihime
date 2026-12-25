@@ -1,6 +1,10 @@
 import Foundation
 
 public enum SleepStateReader {
+    public static func registryConfirmsAwake() -> Bool {
+        PowerRegistry.boolean("SleepDisabled") == true
+    }
+
     public static func isDisabled() -> Bool? {
         let result = CommandRunner.run("/usr/bin/pmset", ["-g"], timeout: 3)
         guard result.status == 0 else { return nil }

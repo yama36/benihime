@@ -2,6 +2,14 @@ import BenihimeDisplay
 import CoreGraphics
 import Foundation
 
+enum VirtualDisplaySpec {
+    // A small 1x surface avoids a full Retina framebuffer. Try the
+    // same raster at 60 Hz only if the driver rejects 30 Hz.
+    static func make<Screen>(_ create: (UInt32, UInt32, Double) -> Screen?) -> Screen? {
+        create(1280, 800, 30) ?? create(1280, 800, 60)
+    }
+}
+
 public enum DisplayState: Equatable {
     case off, preparing, mirrored, standalone, extended
     case unsupported, unavailable, notDrawing, mirrorFailed, assertionFailed, releaseFailed
@@ -70,14 +78,7 @@ final class MacDisplayDriver: DisplayDriver {
 
     func connect() -> Bool {
         guard screen == nil else { return true }
-        // Match the user's logical desktop size in HiDPI. If the app restarts
-        // with the lid shut, there may be no built-in display to query.
-        let panel = Self.onlineDisplays()?.first { CGDisplayIsBuiltin($0) != 0 }
-        let mode = panel.flatMap { CGDisplayCopyDisplayMode($0) }
-        let width = mode?.width ?? 1440
-        let height = mode?.height ?? 900
-        let valid = (800...4096).contains(width) && (600...4096).contains(height)
-        screen = BHVirtualScreen(width: valid ? UInt32(width) : 1440, height: valid ? UInt32(height) : 900)
+        screen = VirtualDisplaySpec.make { BHVirtualScreen(width: $0, height: $1, refreshRate: $2) }
         return connected
     }
 
@@ -121,6 +122,11 @@ public final class DisplaySession {
     public static var panelControlAvailable: Bool { MacPanelDriver.canConfigure }
     public static var brightnessControlAvailable: Bool { MacPanelDriver.canAdjustBrightness }
     public private(set) var state: DisplayState = .off
+    public var virtualMode: String? {
+        guard let id = driver.virtualID, let mode = CGDisplayCopyDisplayMode(id) else { return nil }
+        let rate = mode.refreshRate > 0 && mode.refreshRate < 1000 ? " · \(Int(mode.refreshRate.rounded())) Hz" : ""
+        return "\(mode.pixelWidth) × \(mode.pixelHeight)\(rate)"
+    }
     public private(set) var panelState: PanelState = .normal
     private let panel: PanelSession?
     private let driver: DisplayDriver
@@ -170,7 +176,7 @@ public final class DisplaySession {
         enabled: Bool, now: TimeInterval
     ) -> (state: DisplayState, drawingVirtual: CGDirectDisplayID?) {
         guard enabled else {
-            driver.disconnect()
+            if driver.connected { driver.disconnect() }
             missingSince = nil
             reconnectAt = 0
             mirrorAttempt = nil

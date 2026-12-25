@@ -4,6 +4,12 @@ import BenihimeCore
 let options = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") }
 if options == ["--status"] {
     print("MacBook: \(SleepStateReader.hasInternalBattery() ? "yes" : "no")")
+    let preferences = Preferences()
+    print("AutoOff: \(preferences.autoOff.summary)")
+    print("Stop: \(preferences.stopReason?.rawValue ?? "none")")
+    print("Heat: \(HeatLevel(ProcessInfo.processInfo.thermalState).rawValue)")
+    print("Battery: \(BatteryState.current()?.description ?? "unknown")")
+    print("LowPowerMode: \(ProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off")")
     print("SleepDisabled: \(SleepStateReader.isDisabled().map { $0 ? "1" : "0" } ?? "unknown")")
     print("AppleClamshellState: \(ClamshellStateReader.isClosed().map { $0 ? "closed" : "open" } ?? "unknown")")
     print("CGVirtualDisplay API: \(DisplaySession.apiAvailable ? "available" : "unsupported")")

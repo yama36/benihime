@@ -23,6 +23,18 @@ struct DisplaySessionTests {
     )
     private var session: DisplaySession { DisplaySession(driver: driver, assertion: assertion) }
 
+    @Test(arguments: [0.0, 30.0, 60.0])
+    func prefersThirtyHertzAndOnlyFallsBackAtTheSameSize(accepted: Double) {
+        var attempts: [Double] = []
+        let result = VirtualDisplaySpec.make { width, height, rate -> Double? in
+            #expect(width == 1280 && height == 800)
+            attempts.append(rate)
+            return accepted == rate ? rate : nil
+        }
+        #expect(attempts == (accepted == 30 ? [30] : [30, 60]))
+        #expect(result == (accepted == 0 ? nil : accepted))
+    }
+
     @Test func oneScreenAcrossLidChangesAndNoLeakedAssertion() {
         let display = session
         driver.current = .needsMirror(panel: 12)
