@@ -3,7 +3,14 @@ set -euo pipefail
 umask 077
 cd "${0:A:h:h}"
 source scripts/session.zsh
-(( $# == 0 )) || fail "Usage: ./scripts/install.sh"
+# The GUI installer runs the checks and user deployment as the logged-in
+# user. Its root-owned postinstall handles the helper separately.
+packaged=0
+case "$#:${1:-}" in
+    0:) ;;
+    1:--pkg-preflight|1:--pkg-apply) packaged=1 ;;
+    *) fail "Usage: ./scripts/install.sh" ;;
+esac
 check_user
 check_macbook
 if /usr/bin/pgrep -U "$UID" -x Capsomnia >/dev/null; then
@@ -12,7 +19,14 @@ fi
 if [[ "$(sleep_disabled)" != 0 && "$(/usr/bin/defaults read "$label" ManagedSleepDisabled 2>/dev/null || true)" != 1 ]]; then
     fail "SleepDisabled が別のアプリで有効か、読み取れません。先に電源設定を確認してください。"
 fi
-./scripts/build-app.sh
+if (( packaged )); then
+    /usr/bin/codesign --verify --strict --deep dist/benihime.app
+    /usr/bin/codesign --verify --strict dist/benihime-pmset
+    if [[ "$1" == --pkg-preflight ]]; then exit 0; fi
+    /usr/bin/cmp -s dist/benihime-pmset "$helper" || fail "ヘルパーを確認できません。"
+else
+    ./scripts/build-app.sh
+fi
 binary="$PWD/dist/benihime-pmset"
 sha="$(/usr/bin/shasum -a 256 < "$binary")"
 sha="${sha%% *}"
@@ -41,7 +55,7 @@ cleanup() {
             /bin/rm -rf "$app"
             [[ ! -d "$stage/previous.app" ]] || /bin/mv "$stage/previous.app" "$app"
         fi
-        if (( ! previous )); then
+        if (( ! previous && ! packaged )); then
             /usr/bin/sudo /bin/zsh -f "$admin" remove || print -ru2 "scripts/uninstall.sh を実行してください。"
         fi
     fi
@@ -60,10 +74,12 @@ print -r -- "許可する操作  /private/etc/sudoers.d/benihime"
 /bin/cat "$stage/sudoers"
 print -r -- "初回はスリープ防止・省電力の仮想画面・自動 OFF が ON になります。"
 print -r -- "通気のよい机の上で使い、カバンに入れる前に Air をスリープさせてください。"
-/usr/bin/sudo -v
+if (( ! packaged )); then /usr/bin/sudo -v; fi
 stop_and_restore
 [[ "$(sleep_disabled)" == 0 ]] || fail "SleepDisabled を確認できません。"
-/usr/bin/sudo /bin/zsh -f "$admin" install "$binary" "$sha"
+if (( ! packaged )); then
+    /usr/bin/sudo /bin/zsh -f "$admin" install "$binary" "$sha"
+fi
 installed=1
 if [[ -e "$app" ]]; then /bin/mv "$app" "$stage/previous.app"; fi
 app_replaced=1
@@ -85,4 +101,4 @@ for attempt in {1..30}; do
 done
 (( success )) || fail "起動後の SleepDisabled を確認できません。$log_dir/stderr.log を確認してください。"
 print -r -- "benihime を導入しました。SleepDisabled=$desired"
-print -r -- "画面の状態と自動 OFF の設定はメニューバーから確認してください。"
+print -r -- "画面右上のメニューバーにある「紅」をクリックしてください。"

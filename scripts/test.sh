@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "${0:A:h:h}"
 (( EUID != 0 )) || { print -ru2 "Run as a non-root user."; exit 1; }
-for f in scripts/*.sh scripts/*.zsh Tests/*.zsh(N); do /bin/zsh -n "$f"; done
+for f in scripts/*.sh scripts/*.zsh Tests/*.zsh(N) resources/installer/postinstall; do /bin/zsh -n "$f"; done
 ./scripts/swift.sh test -Xswiftc -warnings-as-errors
-./scripts/build-app.sh
+package="$(./scripts/build-pkg.sh)"
 tmp="$(/usr/bin/mktemp -d "$PWD/.build/verify.XXXXXXXX")"
 trap '/bin/rm -rf "$tmp"' EXIT
 /usr/bin/clang -Wall -Wextra -Werror Tests/helper.c -o "$tmp/helper-test"
@@ -24,6 +24,7 @@ for f in uninstall.sh session.zsh privileged.zsh; do
     /usr/bin/cmp scripts/$f "$tmp/benihime.app/Contents/Resources/$f"
 done
 /usr/bin/plutil -lint "$tmp/benihime.app/Contents/Info.plist"
+[[ "$(/usr/bin/plutil -extract LSUIElement raw -o - "$tmp/benihime.app/Contents/Info.plist")" == true ]]
 "$tmp/benihime.app/Contents/MacOS/benihime" --status
 "$tmp/benihime.app/Contents/MacOS/benihime" --help >/dev/null
 bad_argument=0
@@ -49,6 +50,20 @@ for invalid in 0 '-1' 'user' '501,502' '501 ALL' ''; do
     fi
 done
 if ./scripts/privileged.zsh --print-rule "$UID" "$hash extra" >/dev/null 2>&1; then fail "invalid digest"; fi
-print "OK  app, signatures, LaunchAgent and sudoers"
+print "OK  menu-bar app, signatures, LaunchAgent and sudoers"
 
-/usr/bin/python3 Tests/installation.py
+# Read the choices only, without installing anything on the build machine.
+/usr/sbin/installer -showChoicesXML -pkg "$package" -target / > "$tmp/choices.plist"
+[[ "$(/usr/bin/plutil -extract 0.childItems.0.choiceIdentifier raw -o - "$tmp/choices.plist")" == benihime ]]
+[[ "$(/usr/bin/plutil -extract 0.childItems.0.choiceIsSelected raw -o - "$tmp/choices.plist")" == 1 ]]
+/usr/sbin/pkgutil --expand-full "$package" "$tmp/package"
+for file in Welcome.html Conclusion.html; do
+    /usr/bin/cmp "resources/installer/$file" "$tmp/package/Resources/$file"
+done
+packed="$tmp/package/benihime.pkg/Scripts"
+/usr/bin/diff -qr dist/benihime.app "$packed/bundle/dist/benihime.app"
+version="$(/usr/bin/plutil -extract CFBundleShortVersionString raw -o - resources/Info.plist)"
+[[ "$(/usr/bin/xmllint --xpath 'string(/pkg-info/@version)' "$tmp/package/benihime.pkg/PackageInfo")" == "$version" ]]
+/usr/bin/grep -Fq "benihime-$version-MacBook.pkg" docs/index.html
+print "OK  Installer selection, app contents, installer pages and package version $version"
+/usr/bin/python3 Tests/installation.py "$packed"

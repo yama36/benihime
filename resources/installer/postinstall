@@ -1,0 +1,75 @@
+#!/bin/zsh -f
+# PackageKit runs this script as root. Only the packaged helper and its
+# sudoers entry need privilege. All per-user state stays with the GUI user.
+set -euo pipefail
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+umask 077
+fail() { print -ru2 -- "benihime: $1"; exit 1; }
+
+[[ $EUID == 0 && ${3:-} == / ]] || fail "起動ディスクへのインストール専用です。"
+[[ "$(/usr/bin/uname -m)" == arm64 ]] || fail "Apple シリコンの MacBook 専用です。"
+owner_id="$(/usr/bin/stat -f %u /dev/console)"
+[[ "$owner_id" == <501-> ]] || fail "MacBook にログインしてから実行してください。"
+[[ "$(/usr/bin/pmset -g batt)" == *InternalBattery* ]] || fail "内蔵バッテリーのある MacBook 専用です。"
+source_dir="${0:A:h}/bundle"
+helper=/Library/PrivilegedHelperTools/benihime-pmset
+stage="$(/usr/bin/mktemp -d /private/var/tmp/benihime-pkg.XXXXXXXX)"
+bundle="$stage/bundle"
+changed=0
+previous=0
+
+digest() {
+    local result
+    result="$(/usr/bin/shasum -a 256 < "$1")"
+    print -r -- "${result%% *}"
+}
+
+admin_action() {
+    SUDO_UID="$owner_id" /bin/zsh -f "$bundle/scripts/privileged.zsh" "$@"
+}
+
+as_user() {
+    # asuser selects the bootstrap namespace. sudo selects the real and
+    # effective UID and the user's home directory without a login shell.
+    /bin/launchctl asuser "$owner_id" /usr/bin/sudo -n -H -u "#$owner_id" \
+        /bin/zsh -f "$bundle/scripts/install.sh" "$1"
+}
+
+cleanup() {
+    set +e
+    if (( changed )); then
+        if (( previous )); then
+            admin_action install "$stage/previous" "$(digest "$stage/previous")" ||
+                print -ru2 -- "既存のヘルパーを復旧できませんでした。"
+        else
+            admin_action remove || print -ru2 -- "ヘルパーの削除に失敗しました。"
+        fi
+    fi
+    /bin/rm -rf "$stage"
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
+
+# PackageKit may use a directory inaccessible to the console user. Put
+# only the immutable, public app and install scripts in a traversable tree.
+cd /
+/usr/bin/ditto "$source_dir" "$bundle"
+/usr/sbin/chown -R root:wheel "$bundle"
+/bin/chmod -R u+rwX,go+rX,go-w "$bundle"
+/bin/chmod 0711 "$stage"
+# A failure inside a zsh function under ERR_EXIT can skip a top-level EXIT
+# trap. Always exit explicitly at the outer level for these subprocesses.
+as_user --pkg-preflight || fail "インストール前の確認に失敗しました。"
+
+if [[ -e "$helper" ]]; then
+    [[ -f "$helper" && ! -L "$helper" && "$(/usr/bin/stat -f '%u:%g:%Lp' "$helper")" == 0:0:755 ]] ||
+        fail "既存のヘルパーを確認できません。"
+    /usr/bin/install -m 0700 "$helper" "$stage/previous"
+    previous=1
+fi
+binary="$bundle/dist/benihime-pmset"
+hash="$(digest "$binary")"
+admin_action install "$binary" "$hash" || fail "ヘルパーを導入できませんでした。"
+changed=1
+as_user --pkg-apply || fail "アプリを導入できませんでした。"
+changed=0

@@ -17,7 +17,7 @@ let package = Package(
         .target(name: "BenihimeCore", dependencies: ["BenihimeDisplay"]),
         .executableTarget(name: "benihime", dependencies: ["BenihimeCore"]),
         .executableTarget(name: "BenihimeHelper"),
-        .testTarget(name: "BenihimeTests", dependencies: ["BenihimeCore"])
+        .testTarget(name: "BenihimeTests", dependencies: ["BenihimeCore", "benihime"])
     ],
     swiftLanguageModes: [.v5]
 )

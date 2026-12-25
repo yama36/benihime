@@ -4,12 +4,12 @@
 
 | 領域 | 上流の構成 | benihime での変更 |
 | --- | --- | --- |
-| アプリ | Capsomnia、Caps Lock の物理状態と設定ウィンドウ | [AppKit メニュー](../Sources/benihime/AppDelegate.swift)に集約。初回 ON、以後は明示した選択を記憶。専用のバンドル ID とアイコンを使用。 |
+| アプリ | Capsomnia、Caps Lock の物理状態と設定ウィンドウ | 画面右上の「紅」から開く [AppKit メニュー](../Sources/benihime/AppDelegate.swift)に集約。初回 ON、以後は明示した選択を記憶。専用のバンドル ID とアイコンを使用。 |
 | 電源 | Caps Lock とタイマーに合わせた切り替え | [PowerSession](../Sources/BenihimeCore/PowerSession.swift)で読み直しと復旧を管理。既存の外部設定は引き継ぎません。 |
 | コマンド実行 | CommandRunner、MacStateCore | コマンド実行、画面の消灯防止、蓋の読み取り、電源状態の解析を [BenihimeCore](../Sources/BenihimeCore) に移動。ベンダー依存を外し、必要な処理のみ残しました。蓋の読み取りと電源状態の解析の元は [MacReady](https://github.com/fuji-mak/MacReady) 0.1.1 の MIT コードです。 |
 | 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。蓋を閉じると[内蔵画面だけを無効化](../Sources/BenihimeCore/MacPanelDriver.swift)します。無効化できない場合は[輝度の保存・消灯・復旧](../Sources/BenihimeCore/PanelSession.swift)を行います。 |
 | 特権 | Swift ヘルパーで電源、強制消灯、Caps Lock インジケータなど6操作 | [C ヘルパー](../Sources/BenihimeHelper/main.c)で on / off のみ許可。固定環境の execve、UID とダイジェスト付き sudoers、既存ファイルの所有権確認と構文検査を追加。 |
-| 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | ローカルビルドとユーザー単位の LaunchAgent を採用。[導入](../scripts/install.sh)・[削除](../scripts/uninstall.sh)を専用化。公式配布・更新・公開処理を削除。 |
+| 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | [個人用パッケージ](../scripts/build-pkg.sh)と[ソース](../scripts/install.sh)の両方から導入可能。ログイン中のユーザーの LaunchAgent と[削除スクリプト](../scripts/uninstall.sh)を同梱。公式配布・更新・公開処理を削除。 |
 | 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | 関連する監視・通信・設定変更を除外。benihime は画面のロックや解除を行いません。 |
 | 実機確認 | 上流の CLI・設定・Web 向けテスト | [ローカル HTML](index.html)と[LidCheck](../Sources/BenihimeCore/LidCheck.swift)で蓋・画面・ブラウザ操作の時刻を照合。電源・画面・導入の回帰テストを追加。 |
 

@@ -55,6 +55,9 @@ p{color:#55525c}
 .card{background:white;border:1px solid var(--line);border-radius:19px;padding:26px;min-width:0;box-shadow:0 2px 3px #33252a03}
 .card p,.details p{margin-top:8px;font-size:14px}
 .step{display:inline-block;color:var(--red);font:600 13px var(--mono);letter-spacing:.06em;margin-right:12px}
+.menu-mark{display:inline-flex;align-items:center;gap:5px;padding:3px 8px;background:#fce9eb;color:#a50b33;vertical-align:middle;border-radius:7px;line-height:1.35;white-space:nowrap;font-weight:650}
+.menu-mark svg{width:17px;height:17px}
+#install code{overflow-wrap:anywhere}
 .codebox{justify-content:space-between;align-items:flex-start;gap:16px;color:#faf9fa;border-radius:14px;background:#282631;padding:19px 18px 19px 22px;margin-top:16px}
 pre,code{font-family:var(--mono);font-size:.91em;white-space:pre-wrap;overflow-wrap:anywhere;margin:0;line-height:1.75}
 pre{min-width:0;align-self:center}
@@ -189,13 +192,17 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook、Swift 6 が使える Xcode または Command Line Tools、管理者権限が必要です。Git で取得する場合は非公開リポジトリにアクセスできるアカウントを使います。Capsomnia は先に終了してください。</p>
-<div class="codebox"><pre>mkdir -p ~/dev &amp;&amp; cd ~/dev &amp;&amp; git clone https://github.com/yama36/benihime.git &amp;&amp; cd benihime &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div>
-<p class="small">MacBook のターミナルで実行します。ソース ZIP を受け取った場合は、展開したフォルダで <code>./scripts/install.sh</code> を実行してください。インストーラに sudo は付けません。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。<code>benihime-1.2.1-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。開発ツールは不要です。</p>
+<p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
-<div class="card"><h3><span class="step">01</span>メニューバーで確認</h3><p>初回はスリープ防止と仮想画面が ON です。太陽のアイコンをクリックして「ミラーリング中」を確認します。月は OFF、警告マークは確認が必要な状態です。</p></div>
-<div class="card"><h3><span class="step">02</span>蓋を閉じるとき</h3><p>「仮想画面を維持し、閉じたら内蔵画面を消す」が有効なら、蓋の開閉に合わせて内蔵画面を消灯・復旧します。使用前に<a href="#auto-off">自動 OFF の条件</a>も確認してください。</p></div>
+<div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>メニューバーからスリープ防止を ON／OFF できます。太陽は ON、月は OFF、三点は確認中、警告マークが出たらメニューの状態表示を確認してください。</p></div>
+<div class="card"><h3><span class="step">02</span>蓋を閉じる前に確認</h3><p>初回はスリープ防止・仮想画面・自動 OFF が有効です。「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認しましょう。蓋を開けると内蔵画面を元に戻します。</p></div>
 </div>
+<details class="details"><summary>「紅」が見つからないとき</summary><p>ログイン時に自動起動し、Dock には表示されません。Finder で ⌘ ⇧ G を押し、<code>~/Applications/benihime.app</code> を入力して開きます。起動中の場合はメニューか、すでに開いている設定画面を表示します。</p></details>
+<details class="details"><summary>ソースからビルドして導入する</summary>
+<p>Swift 6 が使える Xcode または Command Line Tools が必要です。Git の場合は非公開リポジトリにアクセスできるアカウントで、MacBook のターミナルから実行します。</p>
+<div class="codebox"><pre>mkdir -p ~/dev &amp;&amp; cd ~/dev &amp;&amp; git clone https://github.com/yama36/benihime.git &amp;&amp; cd benihime &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div>
+<p>ソース ZIP を受け取った場合は、展開したフォルダで <code>./scripts/install.sh</code> を実行してください。スクリプトに sudo は付けません。</p></details>
 </div>
 <div class="section" id="auto-off">
 <h2>自動 OFF の条件を選ぶ</h2>
@@ -215,7 +222,7 @@ benihime</a>
 <details class="details"><summary>内蔵画面の消灯と復旧</summary><p>仮想画面の描画を確認した後、macOS が内蔵画面を休止していればそのままにします。表示が続いている場合は内蔵画面を一時的に無効化します。無効化できない場合や外部モニターがある場合は内蔵画面の輝度を 0 にします。輝度 0 はパネルの電源断を保証しません。</p><p>蓋を開けると内蔵画面を戻し、輝度を変更した場合は元の値に戻します。OFF や終了時にも復旧します。確認できない場合はメニューに警告が出ます。</p></details>
 <details class="details"><summary>AI エージェントとブラウザを使う</summary><p>MacBook にログインし、テザリングや遠隔接続を確かめ、操作するブラウザを手前に出します。初回は外部モニターを外し、メニューの「蓋を閉じるテストを開始…」で動作を確認してください。画面ロック、FileVault、ネットワークの切断、OS の保護機能は制御しません。閉じただけではロックされない場合もあるので、端末は手元で管理してください。</p></details>
 <details class="details"><summary>導入されるものと権限</summary><p>ユーザーの Applications にアプリ、Library/LaunchAgents に自動起動設定を置きます。管理者認証で <code>/Library/PrivilegedHelperTools/benihime-pmset</code> と <code>/etc/sudoers.d/benihime</code> を導入します。パスワードなしで許可するのは導入したユーザーによる、このヘルパーの <code>on</code> と <code>off</code> だけです。画面収録やキーボード監視は行いません。</p></details>
-<details class="details"><summary>更新する</summary><p>作業を保存し、蓋を開けたまま MacBook のターミナルで実行します。</p><div class="codebox"><pre>cd ~/dev/benihime &amp;&amp; git pull --ff-only &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div></details>
+<details class="details"><summary>更新する</summary><p>作業を保存し、蓋を開けたまま新しい <code>.pkg</code> を開きます。設定は引き継がれます。Git から導入した場合は MacBook のターミナルで実行します。</p><div class="codebox"><pre>cd ~/dev/benihime &amp;&amp; git pull --ff-only &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div></details>
 </div>
 </section>
 <section id="test" hidden>
@@ -278,7 +285,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.2.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.2.1 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {

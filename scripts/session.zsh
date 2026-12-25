@@ -83,7 +83,11 @@ stop_and_restore() {
         (( tries += 1 ))
     done
     if [[ "$(/usr/bin/defaults read "$label" ManagedSleepDisabled 2>/dev/null || true)" == 1 ]]; then
-        /usr/bin/sudo /usr/bin/pmset -a disablesleep 0
+        if [[ "${packaged:-0}" == 1 ]]; then
+            /usr/bin/sudo -n -- "$helper" off
+        else
+            /usr/bin/sudo /usr/bin/pmset -a disablesleep 0
+        fi
         [[ "$(sleep_disabled)" == 0 ]] || fail "スリープを復旧できないため中止しました。"
         /usr/bin/defaults write "$label" ManagedSleepDisabled -bool false
     fi

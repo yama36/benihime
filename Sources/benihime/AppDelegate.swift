@@ -5,10 +5,10 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-    private let preferences = Preferences()
+    private let preferences: Preferences
     private let queue = DispatchQueue(label: "com.github.yama36.benihime.power")
     private let display = DisplaySession()
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private lazy var statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var power: PowerState = .checking
     private var lastCheck: TimeInterval = -.infinity
     private var lastAudit: TimeInterval = -.infinity
@@ -33,12 +33,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             sleepFailed || heat == .serious || heat == .critical
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
+    init(preferences: Preferences = Preferences()) {
+        self.preferences = preferences
+        super.init()
+    }
+
+    func makeMenu(for button: NSButton?) -> NSMenu {
+        // Keep the same short name beside the changing sun, moon or warning.
+        // The MacBook menu bar has limited room next to the camera housing.
+        button?.title = "紅"
+        button?.imagePosition = .imageLeading
+        button?.font = .menuBarFont(ofSize: 0)
         let menu = NSMenu()
         menu.autoenablesItems = false
         menu.delegate = self
         menuNeedsUpdate(menu)
-        statusItem.menu = menu
+        return menu
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        statusItem.menu = makeMenu(for: statusItem.button)
         updateIcon()
 
         for code in [SIGTERM, SIGINT] {
@@ -214,6 +228,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.reply(toApplicationShouldTerminate: true)
     }
 
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        guard !quitting else { return false }
+        sender.activate()
+        if let window = settingsWindow, window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            // This also works if macOS has hidden the status item for lack of space.
+            statusItem.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        }
+        return false
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !quitting {
             quitting = true
@@ -260,7 +286,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             menu.addItem(item)
             return item
         }
-        menu.addItem(.sectionHeader(title: "benihime"))
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        menu.addItem(.sectionHeader(title: "benihime  " + version))
         add(power.description, symbol: "power")
         if let reason = preferences.stopReason { add(reason.description, symbol: "pause.circle") }
         if sleepFailed { add("スリープ要求に失敗 · 復旧手順を確認", symbol: "exclamationmark.triangle") }
