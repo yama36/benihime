@@ -1,0 +1,90 @@
+# Shared by the source installer and the bundled uninstaller.
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+label=com.github.yama36.benihime
+app="$HOME/Applications/benihime.app"
+agent="$HOME/Library/LaunchAgents/$label.plist"
+domain="gui/$UID"
+helper=/Library/PrivilegedHelperTools/benihime-pmset
+state_dir="$HOME/Library/Application Support/benihime"
+log_dir="$HOME/Library/Logs/benihime"
+
+fail() { print -ru2 -- "$1"; exit 1; }
+
+check_user() {
+    [[ $EUID != 0 && $EUID == $UID && "$HOME" == /* && "$HOME" != / ]] ||
+        fail "sudo を付けず、ログイン中のユーザーで実行してください。"
+    [[ ! -L "$app" && ! -L "$agent" && ! -L "$log_dir" && ! -L "$state_dir" ]] ||
+        fail "導入先がシンボリックリンクのため中止しました。"
+    if [[ -e "$app" ]]; then
+        [[ "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$app/Contents/Info.plist")" == "$label" ]] ||
+            fail "同じ名前の別のアプリがあるため中止しました。"
+    fi
+    if [[ -e "$agent" ]]; then
+        [[ "$(/usr/bin/plutil -extract Label raw -o - "$agent")" == "$label" ]] ||
+            fail "既存の LaunchAgent が一致しないため中止しました。"
+    fi
+}
+
+check_macbook() {
+    local battery
+    battery="$(/usr/bin/pmset -g batt)"
+    [[ "$battery" == *InternalBattery* ]] ||
+        fail "内蔵バッテリーが見つかりません。MacBook 専用のため、変更せずに終了します。"
+    [[ "$(/usr/bin/stat -f %u /dev/console)" == "$UID" ]] ||
+        fail "MacBook にログイン中のユーザーで実行してください。"
+    /bin/launchctl print "$domain" >/dev/null || fail "GUI セッションが見つかりません。"
+}
+
+sleep_disabled() {
+    local result
+    result="$(/usr/bin/pmset -g | /usr/bin/awk '
+        tolower($1) == "sleepdisabled" {
+            if (NF != 2 || $2 !~ /^[01]$/) exit 1
+            n++; value=$2
+        }
+        END { if (n > 1) exit 1; print (n == 1 ? value : "missing") }
+    ')" || return 1
+    if [[ "$result" != missing ]]; then
+        print -r -- "$result"
+        return
+    fi
+    /usr/sbin/ioreg -r -c IOPMrootDomain -d 1 | /usr/bin/awk '
+        $1 == "\"SleepDisabled\"" && $2 == "=" && $3 ~ /^(Yes|No)$/ { n++; value=($3 == "Yes" ? 1 : 0) }
+        END { if (n != 1) exit 1; print value }
+    '
+}
+
+make_agent() {
+    local plist="$1"
+    /usr/bin/plutil -create xml1 "$plist"
+    /usr/bin/plutil -insert Label -string "$label" "$plist"
+    /usr/bin/plutil -insert AssociatedBundleIdentifiers -array "$plist"
+    /usr/bin/plutil -insert AssociatedBundleIdentifiers.0 -string "$label" "$plist"
+    /usr/bin/plutil -insert ProgramArguments -array "$plist"
+    /usr/bin/plutil -insert ProgramArguments.0 -string "$app/Contents/MacOS/benihime" "$plist"
+    /usr/bin/plutil -insert RunAtLoad -bool true "$plist"
+    /usr/bin/plutil -insert KeepAlive -dictionary "$plist"
+    /usr/bin/plutil -insert KeepAlive.SuccessfulExit -bool false "$plist"
+    /usr/bin/plutil -insert ThrottleInterval -integer 10 "$plist"
+    /usr/bin/plutil -insert StandardErrorPath -string "$log_dir/stderr.log" "$plist"
+    /usr/bin/plutil -lint "$plist"
+}
+
+stop_and_restore() {
+    if /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
+        /bin/launchctl bootout "$domain/$label"
+    fi
+    # Never kill a process by name. Wait for launchd to finish the normal
+    # shutdown, or let the user quit a manually launched instance.
+    local tries=0
+    while /usr/bin/pgrep -U "$UID" -x benihime >/dev/null; do
+        (( tries < 50 )) || fail "benihime をメニューから終了して、もう一度実行してください。"
+        /bin/sleep 0.2
+        (( tries += 1 ))
+    done
+    if [[ "$(/usr/bin/defaults read "$label" ManagedSleepDisabled 2>/dev/null || true)" == 1 ]]; then
+        /usr/bin/sudo /usr/bin/pmset -a disablesleep 0
+        [[ "$(sleep_disabled)" == 0 ]] || fail "スリープを復旧できないため中止しました。"
+        /usr/bin/defaults write "$label" ManagedSleepDisabled -bool false
+    fi
+}

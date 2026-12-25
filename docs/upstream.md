@@ -1,0 +1,30 @@
+# Capsomnia からの変更点
+
+基点は [fuji-mak/Capsomnia の b662135](https://github.com/fuji-mak/Capsomnia/tree/b662135c68794aa40bb3f6d4d5e86fac7104a986) です。上流のコミット履歴と MIT の著作権表示を保持しています。
+
+| 領域 | 上流の構成 | benihime での変更 |
+| --- | --- | --- |
+| アプリ | Capsomnia、Caps Lock の物理状態と設定ウィンドウ | [AppKit メニュー](../Sources/benihime/AppDelegate.swift)に集約。初回 ON、以後は明示した選択を記憶。専用のバンドル ID とアイコンを使用。 |
+| 電源 | Caps Lock とタイマーに合わせた切り替え | [PowerSession](../Sources/BenihimeCore/PowerSession.swift)で読み直しと復旧を管理。既存の外部設定は引き継ぎません。 |
+| コマンド実行 | CommandRunner、MacStateCore | コマンド実行、画面の消灯防止、蓋の読み取り、電源状態の解析を [BenihimeCore](../Sources/BenihimeCore) に移動。ベンダー依存を外し、必要な処理のみ残しました。蓋の読み取りと電源状態の解析の元は [MacReady](https://github.com/fuji-mak/MacReady) 0.1.1 の MIT コードです。 |
+| 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。輝度は変更しません。 |
+| 特権 | Swift ヘルパーで電源、強制消灯、Caps Lock インジケータなど6操作 | [C ヘルパー](../Sources/BenihimeHelper/main.c)で on / off のみ許可。固定環境の execve、UID とダイジェスト付き sudoers、既存ファイルの所有権確認と構文検査を追加。 |
+| 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | ローカルビルドとユーザー単位の LaunchAgent を採用。[導入](../scripts/install.sh)・[削除](../scripts/uninstall.sh)を専用化。公式配布・更新・公開処理を削除。 |
+| 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | 関連する監視・通信・設定変更を除外。benihime は画面のロックや解除を行いません。 |
+| 実機確認 | 上流の CLI・設定・Web 向けテスト | [ローカル HTML](index.html)と[LidCheck](../Sources/BenihimeCore/LidCheck.swift)で蓋・画面・ブラウザ操作の時刻を照合。電源・画面・導入の回帰テストを追加。 |
+
+## 仮想画面の選択
+
+調査した本家の「Computer Use」設定は画面のアイドル消灯を抑えます。独立した表示先を追加するため、[Chromium の例](https://chromium.googlesource.com/chromium/src/+/HEAD/ui/display/mac/test/virtual_display_util_mac.mm)で使用されている CGVirtualDisplay を採用しました。BetterDisplay などの追加インストールは不要です。一般のウィンドウだけでは内蔵パネルが切断された後の表示先になりません。
+
+仮想画面の生成部分だけを Objective-C に分離し、クラスとメソッドの型を実行時に確認します。画面の状態判定とミラーリングには [Quartz Display Services](https://developer.apple.com/library/archive/documentation/GraphicsImaging/Conceptual/QuartzDisplayServicesConceptual/Articles/Overview.html) を使います。仮想画面のオブジェクトを保持し、OFF で解放します。macOS による画面の再配置や、操作ツール側でのディスプレイ選択の変更はあり得ます。
+
+## 本家の変更を取り込むとき
+
+```sh
+git diff --stat b662135c68794aa40bb3f6d4d5e86fac7104a986 HEAD
+git fetch https://github.com/fuji-mak/Capsomnia.git main
+git log --oneline b662135c68794aa40bb3f6d4d5e86fac7104a986..FETCH_HEAD
+```
+
+上流の自動アップデートと配布ワークフローは無効です。取り込む変更を選び、電源の復旧、画面構成、許可するコマンドの数、バンドル ID とインストール先を確認します。最後に `./scripts/test.sh` と MacBook 実機のテストを行います。

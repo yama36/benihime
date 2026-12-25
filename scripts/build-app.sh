@@ -1,39 +1,32 @@
-#!/bin/zsh
+#!/bin/zsh -f
 set -euo pipefail
+umask 022
+cd "${0:A:h:h}"
+(( $# == 0 )) || { print -ru2 "Usage: ./scripts/build-app.sh"; exit 64; }
+./scripts/swift.sh build -c release >&2
 
-APP_NAME="Capsomnia"
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-
-if (( $# > 1 )); then
-  echo "Usage: scripts/build-app.sh [output-app-path]" >&2
-  exit 64
+/bin/mkdir -p dist
+stage="$(/usr/bin/mktemp -d "$PWD/dist/.build.XXXXXXXX")"
+trap '/bin/rm -rf "$stage"' EXIT
+app="$stage/benihime.app"
+contents="$app/Contents"
+/bin/mkdir -p "$contents/MacOS" "$contents/Resources"
+/usr/bin/install -m 0755 .build/release/benihime "$contents/MacOS/benihime"
+/usr/bin/install -m 0755 .build/release/benihime-pmset "$stage/benihime-pmset"
+/usr/bin/install -m 0644 resources/Info.plist "$contents/Info.plist"
+/usr/bin/install -m 0644 resources/AppIcon.icns LICENSE docs/index.html "$contents/Resources/"
+/usr/bin/install -m 0755 scripts/uninstall.sh scripts/session.zsh scripts/privileged.zsh "$contents/Resources/"
+/usr/bin/plutil -lint "$contents/Info.plist" >&2
+/usr/bin/codesign --force --sign - --timestamp=none --identifier com.github.yama36.benihime.pmset "$stage/benihime-pmset"
+/usr/bin/codesign --force --sign - --timestamp=none "$app"
+/usr/bin/codesign --verify --strict --deep "$app"
+/usr/bin/codesign --verify --strict "$stage/benihime-pmset"
+if [[ -e dist/benihime.app ]]; then
+    [[ ! -L dist/benihime.app &&
+        "$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - dist/benihime.app/Contents/Info.plist)" == com.github.yama36.benihime ]] ||
+        { print -ru2 "dist/benihime.app を確認してください。"; exit 1; }
+    /bin/mv dist/benihime.app "$stage/previous.app"
 fi
-
-REQUESTED_APP_BUNDLE="${1:-$ROOT_DIR/dist/$APP_NAME.app}"
-case "$REQUESTED_APP_BUNDLE" in
-  /*) APP_BUNDLE="$REQUESTED_APP_BUNDLE" ;;
-  *) APP_BUNDLE="$ROOT_DIR/$REQUESTED_APP_BUNDLE" ;;
-esac
-
-if [[ "$APP_BUNDLE" != *.app ]]; then
-  echo "Output path must end with .app: $APP_BUNDLE" >&2
-  exit 64
-fi
-
-CONTENTS_DIR="$APP_BUNDLE/Contents"
-MACOS_DIR="$CONTENTS_DIR/MacOS"
-RESOURCES_DIR="$CONTENTS_DIR/Resources"
-
-cd "$ROOT_DIR"
-/usr/bin/swift build -c release >&2
-
-/bin/rm -rf "$APP_BUNDLE"
-/bin/mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
-
-/usr/bin/install -m 0755 ".build/release/$APP_NAME" "$MACOS_DIR/$APP_NAME"
-/usr/bin/install -m 0644 "resources/Info.plist" "$CONTENTS_DIR/Info.plist"
-/usr/bin/install -m 0644 "resources/AppIcon.icns" "$RESOURCES_DIR/AppIcon.icns"
-/usr/bin/install -m 0644 "LICENSE" "$RESOURCES_DIR/LICENSE"
-/usr/bin/install -m 0755 "scripts/uninstall.sh" "$RESOURCES_DIR/uninstall.sh"
-
-echo "$APP_BUNDLE"
+/bin/mv "$app" dist/benihime.app
+/bin/mv -f "$stage/benihime-pmset" dist/benihime-pmset
+print -r -- "$PWD/dist/benihime.app"

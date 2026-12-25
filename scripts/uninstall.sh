@@ -1,44 +1,23 @@
-#!/bin/zsh
+#!/bin/zsh -f
 set -euo pipefail
-
-APP_NAME="Capsomnia"
-LABEL="com.github.fuji-mak.capsomnia"
-APP_BUNDLE="$HOME/Applications/$APP_NAME.app"
-SYSTEM_APP_BUNDLE="/Applications/$APP_NAME.app"
-LEGACY_INSTALL_DIR="$HOME/Library/Application Support/$APP_NAME"
-LAUNCH_AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
-SYSTEM_LAUNCH_AGENT="/Library/LaunchAgents/$LABEL.plist"
-HELPER_PATH="/Library/PrivilegedHelperTools/capsomnia-pmset"
-LEGACY_HELPER_PATH="/usr/local/sbin/capsomnia-pmset"
-SUDOERS_PATH="/etc/sudoers.d/capsomnia"
-
-launchctl bootout "gui/$(id -u)" "$LAUNCH_AGENT" 2>/dev/null || true
-launchctl bootout "gui/$(id -u)" "$SYSTEM_LAUNCH_AGENT" 2>/dev/null || true
-/usr/bin/pkill -x "$APP_NAME" 2>/dev/null || true
-
-sudo "$HELPER_PATH" off 2>/dev/null || sudo /usr/bin/pmset -a disablesleep 0 2>/dev/null || true
-# Restore the exact setting captured when Capsomnia first hid the indicator.
-# If no backup exists, the helper leaves any pre-existing override untouched.
-if [[ -x "$HELPER_PATH" ]]; then
-    set +e
-    sudo "$HELPER_PATH" indicator-restore
-    INDICATOR_RESTORE_STATUS=$?
-    set -e
-    # Exit 64 means an older helper that predates indicator backups. Any
-    # actual restore error stops uninstall so the helper and backup survive.
-    if (( INDICATOR_RESTORE_STATUS != 0 && INDICATOR_RESTORE_STATUS != 64 )); then
-        echo "Could not restore the Caps Lock indicator setting; uninstall stopped." >&2
-        exit "$INDICATOR_RESTORE_STATUS"
-    fi
+directory="${0:A:h}"
+source "$directory/session.zsh"
+(( $# == 0 )) || fail "Usage: ./scripts/uninstall.sh"
+check_user
+if [[ ! -e "$agent" && ! -e "$app" && ! -e "$helper" && ! -e /private/etc/sudoers.d/benihime ]]; then
+    print "benihime はインストールされていません。"
+    exit 0
 fi
-
-rm -f "$LAUNCH_AGENT"
-rm -rf "$APP_BUNDLE"
-rm -rf "$LEGACY_INSTALL_DIR"
-sudo rm -f "$SYSTEM_LAUNCH_AGENT"
-sudo rm -rf "$SYSTEM_APP_BUNDLE"
-sudo rm -f "$HELPER_PATH"
-sudo rm -f "$LEGACY_HELPER_PATH"
-sudo rm -f "$SUDOERS_PATH"
-
-echo "Uninstalled $APP_NAME."
+/usr/bin/sudo -v
+stop_and_restore
+/usr/bin/sudo /bin/zsh -f "$directory/privileged.zsh" remove
+/bin/rm -f "$agent" "$state_dir/session.lock" "$log_dir/lid-check.json" "$log_dir/stderr.log"
+/bin/rmdir "$state_dir" "$log_dir" 2>/dev/null || true
+/usr/bin/defaults delete "$label" 2>/dev/null || true
+/bin/rm -rf "$app"
+print -r -- "benihime を削除しました。"
+if [[ "$(sleep_disabled)" != 0 ]]; then
+    print -ru2 -- "SleepDisabled=0 を確認できません。ほかのアプリの設定を確認してください。"
+    exit 1
+fi
+print -r -- "SleepDisabled=0 を確認しました。"

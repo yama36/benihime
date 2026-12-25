@@ -1,104 +1,86 @@
-#!/bin/zsh
+#!/bin/zsh -f
 set -euo pipefail
-
-APP_NAME="Capsomnia"
-LABEL="com.github.fuji-mak.capsomnia"
-ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-APP_BUNDLE="$HOME/Applications/$APP_NAME.app"
-LEGACY_INSTALL_DIR="$HOME/Library/Application Support/$APP_NAME"
-LOG_DIR="$HOME/Library/Logs/$APP_NAME"
-LAUNCH_AGENT="$HOME/Library/LaunchAgents/$LABEL.plist"
-HELPER_PATH="/Library/PrivilegedHelperTools/capsomnia-pmset"
-LEGACY_HELPER_PATH="/usr/local/sbin/capsomnia-pmset"
-SUDOERS_PATH="/etc/sudoers.d/capsomnia"
-CURRENT_USER="$(id -un)"
-
-if [[ "$CURRENT_USER" == *[!A-Za-z0-9._-]* ]]; then
-  echo "Unsupported macOS short user name for sudoers: $CURRENT_USER" >&2
-  exit 64
+umask 077
+cd "${0:A:h:h}"
+source scripts/session.zsh
+(( $# == 0 )) || fail "Usage: ./scripts/install.sh"
+check_user
+check_macbook
+if /usr/bin/pgrep -U "$UID" -x Capsomnia >/dev/null; then
+    fail "先に Capsomnia を終了してください。"
 fi
-
-build_tmp="$(mktemp -d)"
-sudoers_tmp=""
+if [[ "$(sleep_disabled)" != 0 && "$(/usr/bin/defaults read "$label" ManagedSleepDisabled 2>/dev/null || true)" != 1 ]]; then
+    fail "SleepDisabled が別のアプリで有効か、読み取れません。先に電源設定を確認してください。"
+fi
+./scripts/build-app.sh
+binary="$PWD/dist/benihime-pmset"
+sha="$(/usr/bin/shasum -a 256 < "$binary")"
+sha="${sha%% *}"
+/bin/mkdir -p "${app:h}" "${agent:h}" "$log_dir"
+stage="$(/usr/bin/mktemp -d "${app:h}/.benihime.XXXXXXXX")"
+admin="$PWD/scripts/privileged.zsh"
+previous=0
+[[ -e "$helper" ]] && previous=1
+installed=0
+app_replaced=0
+agent_replaced=0
+success=0
 cleanup() {
-  [[ -n "$sudoers_tmp" ]] && /bin/rm -f "$sudoers_tmp"
-  [[ -n "$build_tmp" ]] && /bin/rm -rf "$build_tmp"
+    set +e
+    if (( ! success && installed )); then
+        print -ru2 "起動を確認できず、インストールを中断しました。"
+        if (( agent_replaced )); then
+            ( set -e; stop_and_restore ) || {
+                print -ru2 "復旧を確認できません。sudo pmset -a disablesleep 0 で確認してください。"
+                return 1
+            }
+            /bin/rm -f "$agent"
+            [[ ! -f "$stage/previous.plist" ]] || /bin/mv "$stage/previous.plist" "$agent"
+        fi
+        if (( app_replaced )); then
+            /bin/rm -rf "$app"
+            [[ ! -d "$stage/previous.app" ]] || /bin/mv "$stage/previous.app" "$app"
+        fi
+        if (( ! previous )); then
+            /usr/bin/sudo /bin/zsh -f "$admin" remove || print -ru2 "scripts/uninstall.sh を実行してください。"
+        fi
+    fi
+    /bin/rm -rf "$stage"
 }
 trap cleanup EXIT
+trap 'exit 1' INT TERM HUP
 
-mkdir -p "$HOME/Applications" "$LOG_DIR" "$HOME/Library/LaunchAgents"
-
-launchctl bootout "gui/$(id -u)" "$LAUNCH_AGENT" 2>/dev/null || true
-/usr/bin/pkill -x "$APP_NAME" 2>/dev/null || true
-
-cd "$ROOT_DIR"
-BUILT_APP="$("$ROOT_DIR/scripts/build-app.sh" "$build_tmp/$APP_NAME.app")"
-/bin/rm -rf "$APP_BUNDLE"
-/usr/bin/ditto "$BUILT_APP" "$APP_BUNDLE"
-/bin/rm -rf "$LEGACY_INSTALL_DIR"
-
-sudo /bin/mkdir -p "$(dirname "$HELPER_PATH")" "$(dirname "$SUDOERS_PATH")"
-sudo /usr/sbin/chown root:wheel "$(dirname "$HELPER_PATH")" "$(dirname "$SUDOERS_PATH")"
-sudo /bin/chmod 0755 "$(dirname "$HELPER_PATH")" "$(dirname "$SUDOERS_PATH")"
-sudo /usr/bin/install -o root -g wheel -m 0755 ".build/release/capsomnia-pmset" "$HELPER_PATH"
-sudo /bin/rm -f "$LEGACY_HELPER_PATH"
-
-sudoers_tmp="$(mktemp)"
-cat > "$sudoers_tmp" <<EOF
-# Allow Capsomnia to run only its fixed privileged helper.
-$CURRENT_USER ALL=(root) NOPASSWD: $HELPER_PATH on, $HELPER_PATH off, $HELPER_PATH display-sleep, $HELPER_PATH indicator-hide, $HELPER_PATH indicator-show, $HELPER_PATH indicator-restore
-EOF
-
-/usr/sbin/visudo -cf "$sudoers_tmp"
-sudo /usr/bin/install -o root -g wheel -m 0440 "$sudoers_tmp" "$SUDOERS_PATH"
-
-cat > "$LAUNCH_AGENT" <<EOF
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>
-  <string>$LABEL</string>
-
-  <key>AssociatedBundleIdentifiers</key>
-  <array>
-    <string>$LABEL</string>
-  </array>
-
-  <key>ProgramArguments</key>
-  <array>
-    <string>$APP_BUNDLE/Contents/MacOS/$APP_NAME</string>
-  </array>
-
-  <key>RunAtLoad</key>
-  <true/>
-
-  <key>KeepAlive</key>
-  <dict>
-    <key>SuccessfulExit</key>
-    <false/>
-  </dict>
-
-  <key>ThrottleInterval</key>
-  <integer>10</integer>
-
-  <key>StandardOutPath</key>
-  <string>$LOG_DIR/stdout.log</string>
-
-  <key>StandardErrorPath</key>
-  <string>$LOG_DIR/stderr.log</string>
-</dict>
-</plist>
-EOF
-
-/usr/bin/defaults write "$LABEL" ForceWelcomeOnNextLaunch -bool true
-launchctl bootstrap "gui/$(id -u)" "$LAUNCH_AGENT"
-launch_at_login="$(/usr/bin/defaults read "$LABEL" LaunchAtLogin 2>/dev/null || true)"
-if [[ "$launch_at_login" == "0" ]]; then
-  launchctl disable "gui/$(id -u)/$LABEL"
-else
-  launchctl enable "gui/$(id -u)/$LABEL"
-fi
-
-echo "Installed $APP_NAME."
+/usr/bin/ditto dist/benihime.app "$stage/benihime.app"
+/usr/bin/codesign --verify --strict --deep "$stage/benihime.app"
+make_agent "$stage/agent.plist"
+/bin/zsh -f "$admin" --print-rule "$UID" "$sha" > "$stage/sudoers"
+/usr/sbin/visudo -cf "$stage/sudoers"
+print -r -- "導入先  $app" " / $agent"
+print -r -- "許可する操作  /private/etc/sudoers.d/benihime"
+/bin/cat "$stage/sudoers"
+print -r -- "初回はスリープ防止と仮想画面が ON になります。通気のよい机の上で使ってください。"
+/usr/bin/sudo -v
+stop_and_restore
+[[ "$(sleep_disabled)" == 0 ]] || fail "SleepDisabled を確認できません。"
+/usr/bin/sudo /bin/zsh -f "$admin" install "$binary" "$sha"
+installed=1
+if [[ -e "$app" ]]; then /bin/mv "$app" "$stage/previous.app"; fi
+app_replaced=1
+/bin/mv "$stage/benihime.app" "$app"
+if [[ -e "$agent" ]]; then /bin/mv "$agent" "$stage/previous.plist"; fi
+agent_replaced=1
+/bin/mv "$stage/agent.plist" "$agent"
+/bin/launchctl enable "$domain/$label" || fail "ログイン起動を有効にできませんでした。"
+/bin/launchctl bootstrap "$domain" "$agent" || fail "LaunchAgent を起動できませんでした。"
+desired="$(/usr/bin/defaults read "$label" Awake 2>/dev/null || print 1)"
+for attempt in {1..30}; do
+    /bin/sleep 0.5
+    if /bin/launchctl print "$domain/$label" | /usr/bin/grep -E '^[[:space:]]*state = running' >/dev/null &&
+       [[ "$(sleep_disabled)" == "$desired" ]]; then
+        success=1
+        break
+    fi
+done
+(( success )) || fail "起動後の SleepDisabled を確認できません。$log_dir/stderr.log を確認してください。"
+print -r -- "benihime を導入しました。SleepDisabled=$desired"
+print -r -- "仮想画面の状態はメニューバーから確認してください。"

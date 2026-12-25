@@ -1,35 +1,23 @@
-// swift-tools-version: 5.9
-
+// swift-tools-version: 6.0
 import PackageDescription
 
 let package = Package(
-    name: "Capsomnia",
-    platforms: [
-        .macOS("13.5")
-    ],
+    name: "benihime",
+    platforms: [.macOS(.v14)],
     products: [
-        .executable(name: "Capsomnia", targets: ["Capsomnia"]),
-        .executable(name: "capsomnia-pmset", targets: ["CapsomniaPmsetHelper"])
-    ],
-    dependencies: [
-        .package(path: "Vendor/CapsomniaControl"),
-        .package(path: "Vendor/MacStateCore")
+        .executable(name: "benihime", targets: ["benihime"]),
+        .executable(name: "benihime-pmset", targets: ["BenihimeHelper"])
     ],
     targets: [
-        .executableTarget(
-            name: "Capsomnia",
-            dependencies: [
-                .product(name: "CapsomniaControl", package: "CapsomniaControl"),
-                .product(name: "MacStateCore", package: "MacStateCore")
-            ]
+        .target(
+            name: "BenihimeDisplay",
+            cSettings: [.unsafeFlags(["-fobjc-arc"])],
+            linkerSettings: [.linkedFramework("CoreGraphics"), .linkedFramework("Foundation")]
         ),
-        .executableTarget(
-            name: "CapsomniaPmsetHelper"
-        ),
-        .testTarget(
-            name: "CapsomniaTests",
-            dependencies: ["Capsomnia", "CapsomniaPmsetHelper"]
-        )
+        .target(name: "BenihimeCore", dependencies: ["BenihimeDisplay"]),
+        .executableTarget(name: "benihime", dependencies: ["BenihimeCore"]),
+        .executableTarget(name: "BenihimeHelper"),
+        .testTarget(name: "BenihimeTests", dependencies: ["BenihimeCore"])
     ],
-    swiftLanguageVersions: [.v5]
+    swiftLanguageModes: [.v5]
 )
