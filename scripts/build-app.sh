@@ -14,7 +14,7 @@ contents="$app/Contents"
 /usr/bin/install -m 0755 .build/release/benihime "$contents/MacOS/benihime"
 /usr/bin/install -m 0755 .build/release/benihime-pmset "$stage/benihime-pmset"
 /usr/bin/install -m 0644 resources/Info.plist "$contents/Info.plist"
-/usr/bin/install -m 0644 resources/AppIcon.icns LICENSE docs/index.html "$contents/Resources/"
+/usr/bin/install -m 0644 resources/AppIcon.icns resources/UpdatePublicKey LICENSE docs/index.html "$contents/Resources/"
 /usr/bin/install -m 0755 scripts/uninstall.sh scripts/session.zsh scripts/privileged.zsh "$contents/Resources/"
 /usr/bin/plutil -lint "$contents/Info.plist" >&2
 /usr/bin/codesign --force --sign - --timestamp=none --identifier com.github.yama36.benihime.pmset "$stage/benihime-pmset"

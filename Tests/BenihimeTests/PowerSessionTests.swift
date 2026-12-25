@@ -26,11 +26,12 @@ struct PowerSessionTests {
     @Test func firstUseDefaultsOnAndExplicitOffPersists() {
         let fake = Fake()
         let preferences = Preferences(fake.defaults)
-        #expect(preferences.awake && preferences.virtualDisplay)
+        #expect(preferences.awake && preferences.virtualDisplay && preferences.capsLockLinked)
         preferences.awake = false
         preferences.virtualDisplay = false
+        preferences.capsLockLinked = false
         let next = Preferences(fake.defaults)
-        #expect(!next.awake && !next.virtualDisplay)
+        #expect(!next.awake && !next.virtualDisplay && !next.capsLockLinked)
     }
 
     @Test func verifiesBothDirectionsAndAvoidsRepeatedWrites() {

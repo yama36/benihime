@@ -2,9 +2,24 @@ import AppKit
 import BenihimeCore
 
 let options = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") }
+// Diagnostics exercise the same verifier as the menu without launching
+// the app, installing a package or making power / keyboard changes.
+if options == ["--check-update"] || (options.count == 2 && options.first == "--verify-update") {
+    do {
+        let update = try options.count == 1 ? UpdateSource.latest() :
+            VerifiedUpdate(file: URL(fileURLWithPath: options[1]))
+        print("Verified benihime \(update.version) (\(update.package.count) bytes)")
+        exit(0)
+    } catch {
+        fputs(error.localizedDescription + "\n", stderr)
+        exit(1)
+    }
+}
 if options == ["--status"] {
     print("MacBook: \(SleepStateReader.hasInternalBattery() ? "yes" : "no")")
     let preferences = Preferences()
+    print("CapsLockLink: \(preferences.capsLockLinked ? "on" : "off")")
+    print("CapsLock: \(MacCapsLock().read().map { $0 ? "on" : "off" } ?? "unavailable")")
     print("AutoOff: \(preferences.autoOff.summary)")
     print("Stop: \(preferences.stopReason?.rawValue ?? "none")")
     print("Heat: \(HeatLevel(ProcessInfo.processInfo.thermalState).rawValue)")
@@ -19,7 +34,7 @@ if options == ["--status"] {
 }
 let restoring = options == ["--restore-brightness"]
 if !options.isEmpty && !restoring {
-    print("使い方  benihime [--status | --restore-brightness]\n--status  設定や画面を変更せずに動作環境を確認します。\n--restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。")
+    print("使い方  benihime [--status | --restore-brightness | --check-update | --verify-update FILE]\n--status  設定や画面を変更せずに動作環境を確認します。\n--restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。\n--check-update  最新の更新ファイルを取得して検証します。\n--verify-update FILE  ローカルの更新ファイルを検証します。")
     exit(options == ["--help"] || options == ["-h"] ? 0 : 64)
 }
 guard getuid() != 0, geteuid() != 0, SleepStateReader.hasInternalBattery() else {

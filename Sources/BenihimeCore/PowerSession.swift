@@ -82,7 +82,7 @@ public struct Preferences {
     private let defaults: UserDefaults
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["Awake": true, "VirtualDisplay": true])
+        defaults.register(defaults: ["Awake": true, "VirtualDisplay": true, "CapsLockLinked": true])
     }
 
     public var awake: Bool {
@@ -97,6 +97,14 @@ public struct Preferences {
     public var virtualDisplay: Bool {
         get { defaults.bool(forKey: "VirtualDisplay") }
         nonmutating set { defaults.set(newValue, forKey: "VirtualDisplay") }
+    }
+
+    public var capsLockLinked: Bool {
+        get { defaults.bool(forKey: "CapsLockLinked") }
+        nonmutating set {
+            defaults.set(newValue, forKey: "CapsLockLinked")
+            defaults.synchronize()
+        }
     }
 
     public var autoOff: AutoOffSettings {

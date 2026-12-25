@@ -20,16 +20,22 @@ print "OK  helper command allowlist and Objective-C bridge"
 /usr/bin/codesign --verify --strict dist/benihime-pmset
 /usr/bin/cmp docs/index.html "$tmp/benihime.app/Contents/Resources/index.html"
 /usr/bin/cmp LICENSE "$tmp/benihime.app/Contents/Resources/LICENSE"
+/usr/bin/cmp resources/UpdatePublicKey "$tmp/benihime.app/Contents/Resources/UpdatePublicKey"
 for f in uninstall.sh session.zsh privileged.zsh; do
     /usr/bin/cmp scripts/$f "$tmp/benihime.app/Contents/Resources/$f"
 done
 /usr/bin/plutil -lint "$tmp/benihime.app/Contents/Info.plist"
 [[ "$(/usr/bin/plutil -extract LSUIElement raw -o - "$tmp/benihime.app/Contents/Info.plist")" == true ]]
+[[ "$(/usr/bin/plutil -extract UTExportedTypeDeclarations.0.UTTypeIdentifier raw -o - "$tmp/benihime.app/Contents/Info.plist")" == com.github.yama36.benihime.update ]]
 "$tmp/benihime.app/Contents/MacOS/benihime" --status
 "$tmp/benihime.app/Contents/MacOS/benihime" --help >/dev/null
 bad_argument=0
 "$tmp/benihime.app/Contents/MacOS/benihime" --invalid >/dev/null || bad_argument=$?
 [[ $bad_argument == 64 ]]
+echo 'unsigned' > "$tmp/invalid.benihimeupdate"
+if "$tmp/benihime.app/Contents/MacOS/benihime" --verify-update "$tmp/invalid.benihimeupdate" >/dev/null 2>&1; then
+    print -ru2 "An unsigned update was accepted"; exit 1
+fi
 
 source scripts/session.zsh
 app="$tmp/h & m/benihime.app"

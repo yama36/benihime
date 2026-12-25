@@ -15,6 +15,7 @@ struct MenuBarTests {
         let preferences = Preferences(defaults)
         preferences.awake = enabled
         preferences.virtualDisplay = enabled
+        preferences.capsLockLinked = enabled
         var settings = AutoOffSettings()
         settings.enabled = enabled
         preferences.autoOff = settings
@@ -39,12 +40,17 @@ struct MenuBarTests {
             return item
         }
         _ = try action(enabled ? "スリープ防止を OFF にする" : "スリープ防止を ON にする", "togglePower")
+        let key = try action("Caps Lock を紅姫専用にする", "toggleCapsLockLink")
+        #expect(key.state == (enabled ? .on : .off))
         let display = try action("仮想画面を維持し、閉じたら内蔵画面を消す", "toggleDisplay")
         #expect(display.state == (enabled ? .on : .off))
         let autoOff = try action("自動 OFF の設定…　" + (enabled ? "有効" : "無効"), "showSettings")
         #expect(autoOff.keyEquivalent == ",")
         _ = try action("持ち運び前にスリープ…", "prepareForTravel")
         _ = try action("使い方と復旧手順", "showGuide")
+        _ = try action("アップデートを確認…", "checkForUpdates")
+        let update = try action("更新ファイルを開く…", "selectUpdate")
+        #expect(update.isAlternate && update.keyEquivalentModifierMask == .option)
         let quit = try action("スリープを戻して終了", "quit")
         #expect(quit.keyEquivalent == "q")
         let lidTest = try #require(menu.item(withTitle: "蓋を閉じるテストを開始…"))

@@ -8,7 +8,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private let preferences: Preferences
     private let queue = DispatchQueue(label: "com.github.yama36.benihime.power")
     private let display = DisplaySession()
-    private lazy var statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private var statusItem: NSStatusItem?
+    private weak var powerLabel: NSMenuItem?
+    private weak var powerAction: NSMenuItem?
+    private let updater = AppUpdater()
+    private weak var updateItem: NSMenuItem?
+    private let capsLock: CapsLockLink
+    private var capsTimer: Timer?
+    private var sleeping = false
+    private var sessionActive = true
     private var power: PowerState = .checking
     private var lastCheck: TimeInterval = -.infinity
     private var lastAudit: TimeInterval = -.infinity
@@ -30,11 +38,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var canUseDisplay: Bool { requested && power == .on && preferences.virtualDisplay }
     private var issue: Bool {
         power.needsAttention || display.state.needsAttention || display.panelState.needsAttention ||
-            sleepFailed || heat == .serious || heat == .critical
+            sleepFailed || capsLock.warning != nil || heat == .serious || heat == .critical
     }
 
-    init(preferences: Preferences = Preferences()) {
+    init(preferences: Preferences = Preferences(), capsLock: CapsLockLink? = nil) {
         self.preferences = preferences
+        self.capsLock = capsLock ?? CapsLockLink()
         super.init()
     }
 
@@ -52,7 +61,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        statusItem.menu = makeMenu(for: statusItem.button)
+        let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem = item
+        item.menu = makeMenu(for: item.button)
+        capsLock.onChange = { [weak self] keyEvent in self?.checkCapsLock(keyEvent: keyEvent) }
+        updater.canInstall = { [weak self] in
+            guard let self else { return false }
+            return !self.quitting && self.sessionActive && !self.sleeping && self.test == nil && self.pendingSleep == nil
+        }
+        updater.onChange = { [weak self] in self?.updateCheckItem() }
         updateIcon()
 
         for code in [SIGTERM, SIGINT] {
@@ -71,39 +88,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(
             self, selector: #selector(onSleep(_:)), name: NSWorkspace.willSleepNotification, object: nil
         )
+        for name in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.sessionDidBecomeActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(
+                self, selector: #selector(sessionChanged(_:)), name: name, object: nil
+            )
+        }
         heatObserver = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification, object: nil, queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
         monitor = PowerMonitor { [weak self] in
-            guard let self, self.requested || self.pendingSleep != nil || self.display.panelState.needsAttention else { return }
+            guard let self, self.requested || self.pendingSleep != nil || self.display.panelState.needsAttention ||
+                self.preferences.capsLockLinked else { return }
             self.refresh()
         }
         refresh(forceAudit: true)
+        if capsLock.permissionRequired && !UserDefaults.standard.bool(forKey: "AskedForCapsLockPermission") {
+            UserDefaults.standard.set(true, forKey: "AskedForCapsLockPermission")
+            syncCapsLock(closed: ClamshellStateReader.isClosed(), prompt: true)
+        }
     }
 
     @objc private func onSleep(_ notification: Notification) {
+        sleeping = true
+        syncCapsLock(closed: nil)
         pendingSleep = nil
         sleepFailed = false
     }
 
     @objc private func onWake(_ notification: Notification) {
+        sleeping = false
         pendingSleep = nil
         policy = EnergyPolicy(settings: preferences.autoOff)
         refresh(forceAudit: true)
     }
 
+    @objc private func sessionChanged(_ notification: Notification) {
+        sessionActive = notification.name == NSWorkspace.sessionDidBecomeActiveNotification
+        syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true)
+        updateIcon()
+        scheduleTimer()
+    }
+
+    private func syncCapsLock(closed: Bool?, force: Bool = false, prompt: Bool = false) {
+        guard !quitting else { return }
+        let mode = CapsLockLink.Mode.current(
+            enabled: preferences.capsLockLinked, active: !sleeping && sessionActive,
+            awake: preferences.awake, power: power, closed: closed, pendingSleep: pendingSleep != nil
+        )
+        capsLock.apply(mode, force: force, prompt: prompt)
+        scheduleCapsTimer()
+    }
+
+    private func scheduleCapsTimer() {
+        let interval = capsLock.interval
+        guard capsTimer?.timeInterval != interval else { return }
+        capsTimer?.invalidate()
+        capsTimer = nil
+        guard let interval, !quitting else { return }
+        let timer = Timer(timeInterval: interval, target: self, selector: #selector(onCapsTimer(_:)),
+                          userInfo: nil, repeats: true)
+        timer.tolerance = interval * 0.15
+        timer.fireDate = Date().addingTimeInterval(interval)
+        RunLoop.main.add(timer, forMode: .common)
+        capsTimer = timer
+    }
+
+    @objc private func onCapsTimer(_ timer: Timer) { checkCapsLock(keyEvent: false) }
+
+    private func checkCapsLock(keyEvent: Bool) {
+        guard !quitting, !sleeping, sessionActive, pendingSleep == nil else { return }
+        let warning = capsLock.warning
+        if let enabled = capsLock.poll(allowActivation: keyEvent || preferences.stopReason == nil) {
+            // A lid notification can arrive after a modifier-state change.
+            let closed = ClamshellStateReader.isClosed()
+            if closed == false {
+                setAwake(enabled)
+            } else {
+                syncCapsLock(closed: closed, force: true)
+            }
+        }
+        scheduleCapsTimer()
+        if warning != capsLock.warning { updateIcon() }
+    }
+
+    @objc private func toggleCapsLockLink() {
+        preferences.capsLockLinked.toggle()
+        syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true, prompt: preferences.capsLockLinked)
+        updateIcon()
+        scheduleTimer()
+    }
+
+    @objc private func openAccessibility() {
+        syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true, prompt: true)
+        if capsLock.permissionRequired,
+           let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(page)
+        }
+        updateIcon()
+    }
+
     @objc private func onTick(_ timer: Timer) { refresh(record: true) }
 
     private func scheduleTimer() {
+        let needsLidCheck = preferences.capsLockLinked && !sleeping && sessionActive && monitor?.observesLid != true
         let interval = Monitoring.interval(
             enabled: requested, observingLid: monitor?.observesLid == true,
             testing: test != nil,
             transitioning: pendingSleep != nil || display.state == .preparing || display.panelState == .switching,
             risk: requested && policy.watchingWarmInterval,
             retry: power.needsAttention || display.state.needsAttention || display.panelState.needsAttention
-        )
+        ) ?? (needsLidCheck ? 5 : nil)
         guard timer?.timeInterval != interval else { return }
         timer?.invalidate()
         timer = nil
@@ -145,6 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             )
             if finished == true { finishTest(reveal: true) }
         }
+        syncCapsLock(closed: closed, force: forceAudit)
         resolveSleep(closed: closed)
         updateIcon()
         scheduleTimer()
@@ -159,6 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         pendingSleep = manual || closed == true ? SleepRequest(manual: manual, now: now) : nil
         sleepFailed = false
         power = .checking
+        syncCapsLock(closed: closed, force: true)
         display.update(enabled: false, lidClosed: closed)
         updateIcon()
         scheduleTimer()
@@ -172,6 +270,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
         guard action != .wait else { return }
         pendingSleep = nil
+        defer { if action == .cancel || sleepFailed { syncCapsLock(closed: closed) } }
         guard action != .cancel else { return }
         // One request as the console user. No new privileged commands.
         sleepFailed = action == .blocked || !Self.requestSystemSleep()
@@ -235,14 +334,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             window.makeKeyAndOrderFront(nil)
         } else {
             // This also works if macOS has hidden the status item for lack of space.
-            statusItem.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+            statusItem?.menu?.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
         }
         return false
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard let file = urls.first, file.isFileURL, file.pathExtension == "benihimeupdate" else { return }
+        updater.check(file: file)
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !quitting {
             quitting = true
+            capsTimer?.invalidate()
+            capsTimer = nil
+            capsLock.apply(.disabled)
             pendingSleep = nil
             if test != nil { finishTest(reveal: false) }
             display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed())
@@ -253,6 +360,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         timer?.invalidate()
+        capsTimer?.invalidate()
+        capsLock.apply(.disabled)
+        NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let heatObserver { NotificationCenter.default.removeObserver(heatObserver) }
         monitor = nil
         display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed())
@@ -264,8 +374,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         else if power == .checking || display.state == .preparing || display.panelState == .switching { symbol = "ellipsis.circle" }
         else { symbol = power == .on ? "sun.max.fill" : "moon.zzz" }
         let info = "benihime\n\(power.description)\n\(display.state.description)\n\(display.panelState.description)"
-        guard let button = statusItem.button else { return }
-        let extra = [preferences.stopReason?.description, sleepFailed ? "スリープ要求に失敗" : nil,
+        // Keep the toggle accurate even if the user presses Caps Lock while
+        // the menu is already open and tracking the mouse.
+        powerLabel?.title = power.description
+        updatePowerAction()
+        guard let button = statusItem?.button else { return }
+        let extra = [preferences.stopReason?.description, capsLock.warning, sleepFailed ? "スリープ要求に失敗" : nil,
                      "熱状態　\(heat.description)"].compactMap { $0 }.joined(separator: "\n")
         let label = info + "\n" + extra
         guard button.toolTip != label else { return }
@@ -288,8 +402,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         menu.addItem(.sectionHeader(title: "benihime  " + version))
-        add(power.description, symbol: "power")
+        powerLabel = add(power.description, symbol: "power")
         if let reason = preferences.stopReason { add(reason.description, symbol: "pause.circle") }
+        if let warning = capsLock.warning { add(warning, symbol: "capslock") }
         if sleepFailed { add("スリープ要求に失敗 · 復旧手順を確認", symbol: "exclamationmark.triangle") }
         let video = display.virtualMode.map { " · " + $0 } ?? ""
         add(display.state.description + video, symbol: "display.2")
@@ -303,8 +418,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add("高温です。通気のよい場所で冷ましてください", symbol: "thermometer.sun.fill")
         }
         menu.addItem(.separator())
-        add(preferences.awake ? "スリープ防止を OFF にする" : "スリープ防止を ON にする",
-            action: #selector(togglePower), symbol: preferences.awake ? "moon.zzz" : "sun.max.fill")
+        powerAction = add("", action: #selector(togglePower))
+        updatePowerAction()
+        let link = add("Caps Lock を紅姫専用にする", action: #selector(toggleCapsLockLink))
+        link.state = preferences.capsLockLinked ? .on : .off
+        link.toolTip = "点灯で ON、消灯で OFF。英字の大文字には Shift を使います。"
+        if capsLock.permissionRequired {
+            add("アクセシビリティ設定を開く…", action: #selector(openAccessibility), symbol: "accessibility")
+        }
         let virtual = add("仮想画面を維持し、閉じたら内蔵画面を消す", action: #selector(toggleDisplay))
         virtual.state = preferences.virtualDisplay ? .on : .off
         add("自動 OFF の設定…　\(policy.settings.enabled ? "有効" : "無効")",
@@ -316,14 +437,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         action: #selector(toggleTest), symbol: "checkmark.rectangle")
         check.isEnabled = !quitting && (test != nil || (canUseDisplay && display.state.ready))
         add("使い方と復旧手順", action: #selector(showGuide), symbol: "questionmark.circle")
+        updateItem = add("", action: #selector(checkForUpdates), symbol: "arrow.down.circle")
+        updateCheckItem()
+        let local = add("更新ファイルを開く…", action: #selector(selectUpdate), symbol: "folder")
+        local.keyEquivalentModifierMask = .option
+        local.isAlternate = true
         menu.addItem(.separator())
         add("スリープを戻して終了", action: #selector(quit), symbol: "power").keyEquivalent = "q"
     }
 
-    @objc private func togglePower() {
-        pendingSleep = nil
+    private func updatePowerAction() {
+        guard let item = powerAction else { return }
+        item.isEnabled = !quitting && pendingSleep == nil
+        let title = preferences.awake ? "スリープ防止を OFF にする" : "スリープ防止を ON にする"
+        guard item.title != title else { return }
+        item.title = title
+        item.image = NSImage(systemSymbolName: preferences.awake ? "moon.zzz" : "sun.max.fill",
+                             accessibilityDescription: nil)
+    }
+
+    private func updateCheckItem() {
+        updateItem?.title = updater.checking ? "アップデートを確認中…" : "アップデートを確認…"
+        updateItem?.isEnabled = !updater.checking && !quitting && pendingSleep == nil
+        updateItem?.toolTip = "Option キーを押すと、受け取った更新ファイルを選べます。"
+    }
+
+    @objc private func checkForUpdates() { updater.check() }
+    @objc private func selectUpdate() { updater.chooseFile() }
+
+    @objc private func togglePower() { setAwake(!preferences.awake) }
+
+    private func setAwake(_ enabled: Bool) {
+        guard !quitting, pendingSleep == nil, preferences.awake != enabled else { return }
         sleepFailed = false
-        preferences.awake.toggle()
+        preferences.awake = enabled
         policy = EnergyPolicy(settings: preferences.autoOff)
         if test != nil { finishTest(reveal: true) }
         power = .checking
