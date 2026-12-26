@@ -27,7 +27,9 @@ struct CapsLockTests {
     final class Lamp: CapsLockLamp {
         var light = false
         var available = true
+        var writes = 0
         func setLight(_ on: Bool) -> Bool {
+            writes += 1
             if available { light = on }
             return available
         }
@@ -96,7 +98,7 @@ struct CapsLockTests {
         #expect(presses == 1)
     }
 
-    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable(.missing)])
+    @Test(arguments: [CapsLockInputState.active, .karabiner, .permissionRequired, .unavailable(.missing)])
     func checkingInputsNeverChangesPowerAndEndsCleanly(source: CapsLockInputState) {
         let device = Device()
         let input = Input()
@@ -114,7 +116,7 @@ struct CapsLockTests {
         device.value = false
         #expect(link.poll() == nil && device.value)
         #expect(link.mode == on && actions == 0)
-        #expect(test.signals.contains(.physical) == (source == .active))
+        #expect(test.signals.contains(.press) == source.listensForPress)
         #expect(test.signals.contains(.latch) && test.signals.contains(.modifier))
         // A real automatic stop may still take place during the check.
         link.apply(off)
@@ -122,7 +124,7 @@ struct CapsLockTests {
         #expect(link.poll() == nil && !device.value)
         #expect(link.mode == off)
         link.onTestSignal = nil
-        if source == .active {
+        if source.listensForPress {
             input.report(1)
             #expect(actions == 1)
         } else {
@@ -145,12 +147,14 @@ struct CapsLockTests {
         #expect(actions == [4, 9])
     }
 
-    @Test(arguments: [true, false])
-    func shortPressWithoutLatchAndLongHoldToggleExactlyOnce(directLight: Bool) {
+    @Test(arguments: [true, false], [CapsLockInputState.active, .karabiner])
+    func shortPressWithoutLatchAndLongHoldToggleExactlyOnce(lampAvailable: Bool, source: CapsLockInputState) {
         let device = Device()
         let lamp = Lamp()
-        lamp.available = directLight
+        lamp.available = lampAvailable
+        let directLight = lampAvailable && source == .active
         let input = Input()
+        input.result = source
         let link = CapsLockLink(device: device, filter: Filter(), lamp: lamp, input: input)
         var requested = false
         var actions = [Bool]()
@@ -161,7 +165,7 @@ struct CapsLockTests {
         }
         defer { link.onPress = nil }
         link.apply(off)
-        #expect(link.inputState == .active)
+        #expect(link.inputState == source && link.directLight == directLight)
         // No flagsChanged or change in the latch for either short press.
         input.report(1)
         input.report(0)
@@ -185,6 +189,40 @@ struct CapsLockTests {
         #expect(link.poll() == nil)
         #expect(directLight ? !device.value && lamp.light : device.value)
         #expect(actions == [true, false, true])
+        if source == .karabiner { #expect(lamp.writes == 0) }
+    }
+
+    @Test func reconnectReleasesThePreviousKeyAndRestoresTheLampWithoutToggling() {
+        let device = Device()
+        let input = Input()
+        let lamp = Lamp()
+        let link = CapsLockLink(device: device, filter: Filter(), lamp: lamp, input: input)
+        var presses = 0
+        link.onPress = { presses += 1 }
+        link.apply(on)
+        input.report(1)
+        #expect(presses == 1 && link.directLight && lamp.light && !device.value)
+        input.result = .karabiner
+        let writes = lamp.writes
+        link.retryInput(reconnect: true)
+        #expect(link.inputState == .karabiner && !link.directLight && device.value)
+        #expect(lamp.writes == writes && link.mode == on && presses == 1)
+        input.report(1)
+        input.report(0)
+        #expect(presses == 2)
+        input.state = .unavailable(.disconnected)
+        input.result = .active
+        #expect(link.poll() == nil && link.inputState == .active)
+        #expect(link.directLight && lamp.light && !device.value && presses == 2)
+        input.state = .unavailable(.disconnected)
+        input.result = .unavailable(.occupied)
+        #expect(link.poll() == nil && link.inputState == .unavailable(.occupied))
+        let starts = input.starts
+        for _ in 0..<20 { #expect(link.poll() == nil) }
+        #expect(input.starts == starts && presses == 2)
+        link.apply(.suspended)
+        link.retryInput(reconnect: true)
+        #expect(input.state == .inactive && input.starts == starts)
     }
 
     @Test func lampFailureDoesNotDisableThePhysicalButton() {
@@ -206,9 +244,11 @@ struct CapsLockTests {
         #expect(count == 2)
     }
 
-    @Test func modifierFirstWaitsForPhysicalPressAndNeverTogglesTwice() {
+    @Test(arguments: [CapsLockInputState.active, .karabiner])
+    func modifierFirstWaitsForPressAndNeverTogglesTwice(source: CapsLockInputState) {
         let device = Device()
         let input = Input()
+        input.result = source
         let link = CapsLockLink(device: device, filter: Filter(), input: input)
         var actions = 0
         link.onPress = { actions += 1 }
@@ -224,9 +264,11 @@ struct CapsLockTests {
         #expect(link.poll() == nil && actions == 1)
     }
 
-    @Test func virtualKeyboardFallbackNeedsAnEventAndCancelsOnAutoOff() {
+    @Test(arguments: [CapsLockInputState.active, .karabiner])
+    func virtualKeyboardFallbackNeedsAnEventAndCancelsOnAutoOff(source: CapsLockInputState) {
         let device = Device()
         let input = Input()
+        input.result = source
         let link = CapsLockLink(device: device, filter: Filter(), input: input)
         link.apply(off)
         device.value = true
@@ -246,9 +288,11 @@ struct CapsLockTests {
         #expect(link.poll(allowActivation: false) == nil && !device.value)
     }
 
-    @Test func noInputWithoutFilterOrWhileLidClosedAndNoRearmAfterStop() {
+    @Test(arguments: [CapsLockInputState.active, .karabiner])
+    func noInputWithoutFilterOrWhileLidClosedAndNoRearmAfterStop(source: CapsLockInputState) {
         let device = Device()
         let input = Input()
+        input.result = source
         let filter = Filter()
         filter.permission = false
         let link = CapsLockLink(device: device, filter: filter, input: input)
@@ -259,7 +303,7 @@ struct CapsLockTests {
         #expect(input.starts == 0 && link.permissionRequired)
         filter.permission = true
         #expect(link.poll() == nil)
-        #expect(input.state == .active)
+        #expect(input.state == source)
         for mode: CapsLockLink.Mode in [.linked(on: true, acceptingKey: false), .suspended, .disabled] {
             link.apply(mode)
             #expect(link.interval == nil && input.state == .inactive)

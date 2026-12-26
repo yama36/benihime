@@ -105,10 +105,10 @@ struct StatusWarning: Equatable, Identifiable {
                 "許可が反映されるまで Caps Lock での切り替えは停止中です。「プライバシーとセキュリティ」→「アクセシビリティ」で benihime をオンにします。すでにオンなら一度オフにして戻し、一覧にない場合は「＋」で追加してください。", action: .accessibility)
         case .filter:
             return Self(.keyboard, reason.rawValue,
-                "アクセシビリティで benihime の許可を確認し、キー割り当てを変更するアプリを一時停止して「状態を再確認」を押します。解消するまで「紅」から操作してください。", action: .accessibility)
+                "アクセシビリティで benihime の許可を確認し、蓋を開けたまま「状態を再確認」を押します。解消するまで「紅」から操作してください。", action: .accessibility)
         case .lamp, .unreadable, .mismatch:
             return Self(.keyboard, reason.rawValue,
-                "ランプと実際の状態が違う可能性があります。「紅」の ON／OFF を確認し、キー割り当てを変更するアプリを一時停止して「状態を再確認」を押してください。")
+                "ランプと実際の状態が違う可能性があります。「紅」の ON／OFF を確認し、蓋を開けたまま「状態を再確認」を押してください。")
         }
     }
 }

@@ -2,7 +2,18 @@ import Foundation
 import IOKit.hid
 
 enum CapsLockInputState: Equatable {
-    case inactive, active, permissionRequired, unavailable(KeyboardIssue)
+    case inactive, active, karabiner, permissionRequired, unavailable(KeyboardIssue)
+
+    var listensForPress: Bool { self == .active || self == .karabiner }
+
+    var setupTitle: String? {
+        switch self {
+        case .karabiner, .unavailable(.karabinerUnavailable): return "Karabiner との連携…"
+        case .permissionRequired: return "短押しを有効にする…"
+        case .unavailable: return "短押しの接続を確認…"
+        case .active, .inactive: return nil
+        }
+    }
 
     var issue: KeyboardIssue? {
         if case let .unavailable(issue) = self { return issue }
@@ -17,7 +28,7 @@ protocol CapsLockInput: AnyObject {
     func stop()
 }
 
-/// A single physical key. An LED write (page 8), unrelated input or a
+/// A single Caps Lock key. An LED write (page 8), unrelated input or a
 /// repeated down report while held must never count as a second press.
 struct CapsLockPress {
     static let page: UInt32 = 0x07
@@ -34,7 +45,7 @@ struct CapsLockPress {
 }
 
 /// Adapted from Capsomnia's HIDCapsLockMonitor (MIT). Subscribe only to the
-/// Caps Lock element of the built-in keyboard, never to whole HID reports.
+/// Caps Lock element of one keyboard, never to whole HID reports.
 final class BuiltInCapsLockInput: CapsLockInput {
     private(set) var state: CapsLockInputState = .inactive
     var onPress: (() -> Void)?
@@ -53,12 +64,14 @@ final class BuiltInCapsLockInput: CapsLockInput {
             state = .permissionRequired
             return
         }
-        guard state != .active else { return }
+        guard !state.listensForPress else { return }
         stop()
         let keyboard: IOHIDDevice
-        switch BuiltInKeyboard.open(.key) {
-        case let .success((device, _)):
+        let connection: CapsLockInputState
+        switch BuiltInKeyboard.openKey() {
+        case let .success((device, source)):
             keyboard = device
+            connection = source == .builtIn ? .active : .karabiner
         case .failure(let issue):
             state = BuiltInKeyboard.permitted ? .unavailable(issue) : .permissionRequired
             return
@@ -75,19 +88,19 @@ final class BuiltInCapsLockInput: CapsLockInput {
             Unmanaged<BuiltInCapsLockInput>.fromOpaque(context).takeUnretainedValue().state = .unavailable(.disconnected)
         }, context)
         started = mach_absolute_time()
-        state = .active
+        state = connection
         IOHIDDeviceScheduleWithRunLoop(keyboard, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
     }
 
     private func receive(_ value: IOHIDValue) {
         let timestamp = IOHIDValueGetTimeStamp(value)
-        guard state == .active, timestamp == 0 || timestamp >= started else { return }
+        guard state.listensForPress, timestamp == 0 || timestamp >= started else { return }
         let element = IOHIDValueGetElement(value)
         guard press.receive(page: IOHIDElementGetUsagePage(element), usage: IOHIDElementGetUsage(element),
                             value: IOHIDValueGetIntegerValue(value)) else { return }
         // Leave IOKit before changing the power state or closing a device.
         DispatchQueue.main.async { [weak self, started] in
-            guard let self, self.state == .active, self.started == started else { return }
+            guard let self, self.state.listensForPress, self.started == started else { return }
             self.onPress?()
         }
     }

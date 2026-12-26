@@ -14,7 +14,7 @@ final class BuiltInCapsLockLamp: CapsLockLamp {
 
     private func connect() -> Bool {
         if device != nil { return true }
-        guard case let .success((keyboard, element)) = BuiltInKeyboard.open(.lamp) else { return false }
+        guard case let .success((keyboard, element)) = BuiltInKeyboard.openLamp() else { return false }
         device = keyboard
         output = element
         return true

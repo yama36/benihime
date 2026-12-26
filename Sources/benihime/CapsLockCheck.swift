@@ -3,7 +3,7 @@ import IOKit.hid
 import SwiftUI
 
 enum CapsLockSignal: Hashable {
-    case physical, modifier, latch, sourceChanged
+    case press, modifier, latch, sourceChanged
 }
 
 enum KeyboardSettingsPane: String, CaseIterable {
@@ -61,8 +61,11 @@ struct CapsLockHints {
             func property(_ key: String) -> Any? {
                 IOHIDServiceClientCopyProperty(service, key as CFString)
             }
-            if let product = property(kIOHIDProductKey) as? String,
-               product.localizedCaseInsensitiveContains("Karabiner") {
+            if BuiltInKeyboard.isKarabiner(
+                driver: false, manufacturer: property(kIOHIDManufacturerKey) as? String,
+                vendor: (property(kIOHIDVendorIDKey) as? NSNumber)?.intValue,
+                product: property(kIOHIDProductKey) as? String
+            ) {
                 result.karabinerKeyboard = true
             }
             guard (property(kIOHIDBuiltInKey) as? NSNumber)?.boolValue == true else { continue }
@@ -90,7 +93,15 @@ final class CapsLockCheck: ObservableObject {
         if !signals.contains(signal) { signals.insert(signal) }
     }
 
+    var pressLabel: String { input == .karabiner ? "Karabiner の Caps Lock" : "内蔵キーの押下" }
+
     var advice: String {
+        if input.issue == .karabinerUnavailable || (input.issue == .occupied && hints.karabinerKeyboard),
+           let title = input.setupTitle {
+            let next = signals.contains(.sourceChanged) ? keyAdvice :
+                "長押しだけ効く場合は、同じ画面から短押し用ルールをコピーできます。"
+            return "Karabiner を起動したまま「\(title)」で「状態を再確認」を押してください。\n" + next
+        }
         if input.issue != nil {
             let hint = signals.contains(.sourceChanged) || hints.remapped || hints.karabinerKeyboard
                 ? "\n" + keyAdvice : ""
@@ -107,14 +118,20 @@ final class CapsLockCheck: ObservableObject {
             // It is a hint, never a physical Caps Lock press.
             return "Caps Lock で入力ソースが変わる場合は「キーボード」→「テキスト入力」→「編集」で「Caps Lock キーで〜と切り替える」をオフにします。"
         }
+        if input == .karabiner {
+            if signals.contains(.press) {
+                return "Karabiner 経由で押下が届きました。この画面を閉じて、もう一度押すと切り替わります。"
+            }
+            return "Karabiner は起動したままで使えます。短押しが届かない場合は「Karabiner との連携…」を開いてください。"
+        }
         if hints.remapped {
             return "内蔵キーボードの Caps Lock に別の動作が割り当てられています。「キーボードショートカット」→「修飾キー」とキー変更アプリを確認してください。"
         }
-        if signals.contains(.physical) {
+        if signals.contains(.press) {
             return "内蔵キーの押下が紅姫に届きました。この画面を閉じて、もう一度押すと切り替わります。"
         }
         if hints.karabinerKeyboard {
-            return "Karabiner の仮想キーボードを検出しました。反応しない場合は、内蔵キーボードの Caps Lock に関係するルールを確認してください。"
+            return "Karabiner は起動したままで使えます。Caps Lock にほかのキーが割り当てられていないか確認してください。"
         }
         if signals.contains(.latch) && input != .active {
             return "大文字固定の変化を確認しました。この画面を閉じて、同じ長さで押すと切り替わります。"
@@ -129,8 +146,7 @@ final class CapsLockCheck: ObservableObject {
         alert.informativeText = "内蔵キーを短く押し、反応がなければ 1 秒間押してください。ON／OFF を試すにはこの画面を閉じてください。"
         alert.addButton(withTitle: "閉じる")
         alert.addButton(withTitle: "キーボード設定を開く…")
-        if input == .permissionRequired { alert.addButton(withTitle: "短押しを有効にする…") }
-        if input.issue != nil { alert.addButton(withTitle: "短押しの接続を確認…") }
+        if let title = input.setupTitle { alert.addButton(withTitle: title) }
         let view = NSHostingView(rootView: CapsLockCheckView(check: self))
         view.setFrameSize(view.fittingSize)
         alert.accessoryView = view
@@ -162,8 +178,8 @@ struct CapsLockCheckView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(spacing: 8) {
-                row("内蔵キーの押下", detected: check.signals.contains(.physical),
-                    waiting: check.input == .active ? "待機中" :
+                row(check.pressLabel, detected: check.signals.contains(.press),
+                    waiting: check.input.listensForPress ? "待機中" :
                         (check.input == .permissionRequired ? "入力監視が未許可" : check.input.issue?.description ?? "停止中"))
                 Divider()
                 row("macOS の Caps Lock 通知", detected: check.signals.contains(.modifier))
@@ -175,7 +191,7 @@ struct CapsLockCheckView: View {
             Text(check.advice)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: check.input == .active ? 78 : 108, alignment: .topLeading)
+                .frame(height: check.input.listensForPress ? 78 : 108, alignment: .topLeading)
         }
         .frame(width: 340, alignment: .leading)
     }

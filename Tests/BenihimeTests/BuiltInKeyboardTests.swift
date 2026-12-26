@@ -42,6 +42,60 @@ struct BuiltInKeyboardTests {
         #expect(!matches(nil, nil, transport: nil, vendor: nil, product: nil))
     }
 
+    @Test func identifiesOnlyTheKarabinerKeyboardDriverOrItsPublishedIdentity() {
+        func matches(_ product: String?, manufacturer: String? = "pqrs.org", vendor: Int? = 0x16c0,
+                     driver: Bool = false) -> Bool {
+            BuiltInKeyboard.isKarabiner(driver: driver, manufacturer: manufacturer, vendor: vendor, product: product)
+        }
+        let name = "Karabiner DriverKit VirtualHIDKeyboard 1.7.0"
+        #expect(matches(name))
+        #expect(matches(name, vendor: 0x05ac))
+        #expect(matches(name, manufacturer: nil))
+        #expect(matches(nil, manufacturer: nil, vendor: nil, driver: true))
+        #expect(!matches(name, manufacturer: "Other"))
+        #expect(!matches(name, manufacturer: nil, vendor: 42))
+        #expect(!matches("Karabiner DriverKit VirtualHIDPointing 1.7.0"))
+        #expect(!matches("Karabiner DriverKit VirtualHIDKeyboardExtra"))
+        #expect(!matches("Other Karabiner Keyboard"))
+        #expect(!matches(nil))
+    }
+
+    @Test(arguments: KeyboardIssue.allCases)
+    func fallsBackOnlyWhenThePhysicalKeyboardIsBusyOrHidden(issue: KeyboardIssue) throws {
+        var opened: [BuiltInKeyboard.Source] = []
+        let result = BuiltInKeyboard.selectKey { source -> Result<Int, KeyboardIssue> in
+            opened.append(source)
+            return source == .builtIn ? .failure(issue) : .success(2)
+        }
+        if issue == .occupied || issue == .missing {
+            let (device, source) = try result.get()
+            #expect(device == 2 && source == .karabiner)
+            #expect(opened == [.builtIn, .karabiner])
+        } else {
+            #expect(opened == [.builtIn])
+            #expect(throws: issue) { try result.get() }
+        }
+    }
+
+    @Test func neverOpensBothInputsAndPreservesTheReasonForFailure() throws {
+        var opened: [BuiltInKeyboard.Source] = []
+        let (device, source) = try BuiltInKeyboard.selectKey { source in
+            opened.append(source)
+            return .success(1)
+        }.get()
+        #expect(opened == [.builtIn] && source == .builtIn && device == 1)
+        func unavailable(_ why: KeyboardIssue) throws {
+            _ = try BuiltInKeyboard.selectKey { source -> Result<Int, KeyboardIssue> in
+                .failure(source == .builtIn ? .occupied : why)
+            }.get()
+        }
+        #expect(throws: KeyboardIssue.occupied) { try unavailable(.missing) }
+        #expect(throws: KeyboardIssue.discovery) { try unavailable(.discovery) }
+        #expect(throws: KeyboardIssue.karabinerUnavailable) { try unavailable(.occupied) }
+        #expect(throws: KeyboardIssue.karabinerUnavailable) { try unavailable(.element) }
+        #expect(throws: KeyboardIssue.denied) { try unavailable(.denied) }
+    }
+
     @Test func onlyCapsLockInputAndOutputElementsAreSelected() {
         let key = BuiltInKeyboard.Element.key
         let lamp = BuiltInKeyboard.Element.lamp

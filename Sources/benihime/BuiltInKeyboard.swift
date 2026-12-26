@@ -4,7 +4,7 @@ import IOKit.hid
 
 /// The public diagnosis describes the stage that failed, never a device ID.
 enum KeyboardIssue: Error, CaseIterable {
-    case discovery, missing, element, occupied, denied, connection, disconnected
+    case discovery, missing, element, occupied, denied, connection, disconnected, karabinerUnavailable
 
     static func opening(_ result: IOReturn) -> Self {
         switch result {
@@ -23,15 +23,18 @@ enum KeyboardIssue: Error, CaseIterable {
         case .denied: return "接続が拒否されました"
         case .connection: return "キーボード接続失敗"
         case .disconnected: return "キーボード接続切れ"
+        case .karabinerUnavailable: return "Karabiner 接続失敗"
         }
     }
 
     var advice: String {
         switch self {
         case .occupied:
-            return "キーボードが使用中です。キー割り当てを変えるアプリがあれば一時停止し、「状態を再確認」を押します。"
+            return "内蔵キーボードが使用中です。Karabiner をお使いの場合は起動したまま「状態を再確認」を押します。"
+        case .karabinerUnavailable:
+            return "Karabiner の仮想キーボードに接続できませんでした。Karabiner を起動したまま「状態を再確認」を押します。"
         case .denied:
-            return "macOS が内蔵キーへの接続を拒否しました。入力監視で benihime がオンか確認し、紅姫を開き直してください。"
+            return "macOS がキーへの接続を拒否しました。入力監視で benihime がオンか確認し、紅姫を開き直してください。"
         case .element:
             return "内蔵キーボードに接続できましたが、Caps Lock の入力を見つけられませんでした。修飾キーの割り当てを確認してください。"
         case .discovery, .missing, .connection, .disconnected:
@@ -40,8 +43,10 @@ enum KeyboardIssue: Error, CaseIterable {
     }
 }
 
-/// Open only the built-in keyboard. Input and LED access stay independent.
+/// Prefer the built-in keyboard. Only key input can use Karabiner's output.
 enum BuiltInKeyboard {
+    enum Source { case builtIn, karabiner }
+
     enum Element {
         case key, lamp
 
@@ -86,12 +91,31 @@ enum BuiltInKeyboard {
             (product == "Apple Internal Keyboard / Trackpad" || product == "Apple Internal Keyboard")
     }
 
-    private static func matches(_ keyboard: IOHIDDevice, service: io_service_t) -> Bool {
+    // Karabiner allows custom vendor IDs. Prefer the actual DriverKit class,
+    // then its published manufacturer and product when macOS wraps the driver.
+    static func isKarabiner(driver: Bool, manufacturer: String?, vendor: Int?, product: String?) -> Bool {
+        if driver { return true }
+        guard let product, manufacturer == "pqrs.org" || (manufacturer == nil && vendor == 0x16c0) else {
+            return false
+        }
+        let name = "Karabiner DriverKit VirtualHIDKeyboard"
+        return product == name || product.hasPrefix(name + " ")
+    }
+
+    private static func matches(_ keyboard: IOHIDDevice, service: io_service_t, source: Source) -> Bool {
         func property(_ key: String) -> Any? {
             IOHIDDeviceGetProperty(keyboard, key as CFString)
         }
         guard declaresKeyboard(property(kIOHIDDeviceUsagePairsKey)) ||
                 IOHIDDeviceConformsTo(keyboard, 0x01, 0x06) else { return false }
+        let vendor = (property(kIOHIDVendorIDKey) as? NSNumber)?.intValue
+        let product = property(kIOHIDProductKey) as? String
+        let karabiner = isKarabiner(
+            driver: IOObjectConformsTo(service, "org_pqrs_Karabiner_DriverKit_VirtualHIDKeyboard") != 0,
+            manufacturer: property(kIOHIDManufacturerKey) as? String, vendor: vendor, product: product
+        )
+        if source == .karabiner { return karabiner }
+        guard !karabiner else { return false }
         func driverBuiltIn() -> Bool? {
             let flag = IORegistryEntrySearchCFProperty(
                 service, kIOServicePlane, kIOHIDBuiltInKey as CFString, kCFAllocatorDefault,
@@ -104,12 +128,37 @@ enum BuiltInKeyboard {
                 IOObjectConformsTo(service, "IOHIDUserDevice") != 0,
             device: (property(kIOHIDBuiltInKey) as? NSNumber)?.boolValue, driver: driverBuiltIn(),
             transport: property(kIOHIDTransportKey) as? String,
-            vendor: (property(kIOHIDVendorIDKey) as? NSNumber)?.intValue,
-            product: property(kIOHIDProductKey) as? String
+            vendor: vendor, product: product
         )
     }
 
-    static func open(_ target: Element) -> Result<(IOHIDDevice, IOHIDElement), KeyboardIssue> {
+    // Never subscribe to both, even briefly. Two down reports from a single
+    // press could turn sleep prevention back on immediately after OFF.
+    static func selectKey<Device>(_ open: (Source) -> Result<Device, KeyboardIssue>)
+        -> Result<(Device, Source), KeyboardIssue> {
+        switch open(.builtIn) {
+        case .success(let device): return .success((device, .builtIn))
+        case .failure(let issue):
+            guard issue == .occupied || issue == .missing else { return .failure(issue) }
+            switch open(.karabiner) {
+            case .success(let device): return .success((device, .karabiner))
+            case .failure(.missing): return .failure(issue)
+            case .failure(.discovery): return .failure(.discovery)
+            case .failure(.denied): return .failure(.denied)
+            case .failure: return .failure(.karabinerUnavailable)
+            }
+        }
+    }
+
+    static func openKey() -> Result<(IOHIDDevice, Source), KeyboardIssue> {
+        selectKey { source in open(.key, from: source).map { $0.0 } }
+    }
+
+    static func openLamp() -> Result<(IOHIDDevice, IOHIDElement), KeyboardIssue> {
+        open(.lamp, from: .builtIn)
+    }
+
+    private static func open(_ target: Element, from source: Source) -> Result<(IOHIDDevice, IOHIDElement), KeyboardIssue> {
         guard permitted else { return .failure(.denied) }
         var iterator: io_iterator_t = 0
         guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kIOHIDDeviceKey),
@@ -121,7 +170,7 @@ enum BuiltInKeyboard {
             guard service != 0 else { return .failure(issue) }
             defer { IOObjectRelease(service) }
             guard let keyboard = IOHIDDeviceCreate(kCFAllocatorDefault, service),
-                  matches(keyboard, service: service) else { continue }
+                  matches(keyboard, service: service, source: source) else { continue }
             let result = IOHIDDeviceOpen(keyboard, 0)
             guard result == kIOReturnSuccess else {
                 issue = .opening(result)

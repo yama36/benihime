@@ -200,11 +200,11 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.6.1-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.6.2-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
 <p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。「！」が出たら<a href="#warning">警告の対処手順</a>を確認します。</p></div>
-<div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。<a href="#caps-lock">短押しの場合は入力監視も確認</a>します。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
+<div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。短押しには<a href="#caps-lock">入力監視</a>も許可します。<a href="#karabiner">Karabiner との併用方法</a>も確認できます。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
 </div>
 <p><strong>スリープ防止は毎回 OFF で起動します。</strong> ログイン時も更新後も、使うときに「紅」か Caps Lock で ON にします。閉じる前に「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認してください。</p>
 <details class="details" id="warning"><summary>「紅」に「！」が出たとき</summary>
@@ -219,14 +219,22 @@ benihime</a>
 </details>
 <details class="details" id="caps-lock"><summary>Caps Lock が反応しないとき・ランプと小文字入力を試す</summary>
 <p>「紅」で「Caps Lock を紅姫専用にする」にチェックを付けます。アクセシビリティの警告が残っていたら、先に<a href="#warning">「！」の対処手順</a>を確認します。</p>
+<h3 id="karabiner">Karabiner-Elements と一緒に使う</h3>
+<p><strong>Karabiner は起動したままにします。</strong>「紅」に「Karabiner 経由」または「短押しで切替」と表示されたら、メニューと動作確認画面を閉じて Caps Lock を一度押します。ON で点灯、もう一度押して OFF で消灯するなら設定は完了です。</p>
+<p>内蔵キーボードが使用中または未検出のときは、Karabiner の仮想キーボードを使います。同じ経路を通る外付けキーボードの Caps Lock でも切り替わる場合があります。紅姫は Karabiner の設定を変更しません。</p>
+<ol>
+<li><div><strong>長押しだけ効く場合</strong><p>「紅」→「Karabiner との連携…」または「短押しの接続を確認…」で「状態を再確認」を押します。短押しを再度試し、変わらなければ「短押し用ルールをコピー」を押します。</p></div></li>
+<li><div><strong>必要な場合だけルールを追加する</strong><p>Karabiner-Elements の <a href="https://karabiner-elements.pqrs.org/docs/manual/configuration/add-your-own-complex-modifications/" target="_blank" rel="noopener noreferrer">Complex Modifications → Add your own rule</a> を開き、新しいサンプルを ⌘A → ⌘V で置き換えて Save を押します。既存のルールは残します。</p></div></li>
+</ol>
+<p class="small">このルールは内蔵の Caps Lock だけを <a href="https://karabiner-elements.pqrs.org/docs/json/complex-modifications-manipulator-definition/to/hold-down-milliseconds/" target="_blank" rel="noopener noreferrer">0.2 秒の押下</a>として送ります。紅姫を終了しても有効です。元に戻すには追加した「紅姫」のルールをオフにします。ランプだけが反応しない場合は、Karabiner の <a href="https://karabiner-elements.pqrs.org/docs/help/troubleshooting/caps-lock-led-not-working/" target="_blank" rel="noopener noreferrer">Devices → Manipulate caps lock LED</a> を確認します。</p>
 <h3>入力監視を許可しても「長押しのみ」と出るとき</h3>
-<p>「紅」→<strong>「短押しの接続を確認…」</strong>を開きます。「内蔵キーボード未検出」なら蓋を開けたまま、「キーボードが使用中」ならキー変更アプリを一時停止してから「状態を再確認」を押します。ほかの表示では、画面の案内に沿って確認してください。</p>
+<p>「紅」→<strong>「短押しの接続を確認…」</strong>または<strong>「Karabiner との連携…」</strong>を開きます。蓋を開けたまま「状態を再確認」を押し、画面の案内に沿って確認してください。</p>
 <p>「短押しの準備ができました」と出たら画面を閉じて一度押します。接続できるまでは長押しや「紅」から切り替えられます。</p>
 <h3>「入力監視」に benihime がないとき</h3>
 <ol>
 <li><div><strong>「紅」→「短押しを有効にする…」→「入力監視設定を開く」</strong><p>「プライバシーとセキュリティ」→<a href="https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac" target="_blank" rel="noopener noreferrer">「入力監視」</a>で英字の <strong>benihime</strong> をオンにします。短押しが不要なら、入力監視を許可せずに 1 秒ほど長押しします。</p></div></li>
 <li><div><strong>一覧にない場合は Finder からドラッグする</strong><p>「Finder で紅姫を表示」を押し、選択された benihime を「入力監視」の一覧にドラッグします。「＋」がある場合は、下のパスをコピーし、ファイル選択画面で ⇧⌘G → ⌘V → Return の順に押して追加することもできます。</p></div></li>
-<li><div><strong>「短押しで切替」を確認する</strong><p>「終了して再度開く」が出たら選びます。設定を開いた後、最長 1 分間、許可の反映を自動で確認します。時間がたったら「紅」を開き直します。</p></div></li>
+<li><div><strong>「短押しで切替」または「Karabiner 経由」を確認する</strong><p>「終了して再度開く」が出たら選びます。設定を開いた後、最長 1 分間、許可の反映を自動で確認します。時間がたったら「紅」を開き直します。</p></div></li>
 </ol>
 <div class="codebox"><pre>~/Applications/benihime.app</pre><button class="copy">コピー</button></div>
 <p class="small">紅姫は自分のホームの「アプリケーション」にあります。Finder で ⇧⌘H を押して、中央にある「アプリケーション」を開きます。</p>
@@ -235,7 +243,7 @@ benihime</a>
 <h3>内蔵キーの反応を確認する</h3>
 <p><strong>「紅」→「Caps Lock の動作確認…」</strong>で内蔵キーを一度押します。確認中はキーを押してもスリープ防止を切り替えません。自動 OFF は設定どおりに動きます。</p>
 <ul>
-<li>「内蔵キーの押下」が検出されたら、確認画面を閉じてもう一度押します。大文字固定の変化がなくても切り替わります。</li>
+<li>「内蔵キーの押下」か「Karabiner の Caps Lock」が検出されたら、確認画面を閉じてもう一度押します。大文字固定の変化がなくても切り替わります。</li>
 <li>「入力ソースの切り替え」だけを検出した場合は、上の入力言語の設定と「入力監視」を確認します。</li>
 <li>約1秒押しても変化がなければ、「キーボード」→「キーボードショートカット」→<a href="https://support.apple.com/ja-jp/guide/mac-help/-mchlp1011/mac" target="_blank" rel="noopener noreferrer">「修飾キー」</a>で内蔵キーボードの Caps Lock の割り当てを確認します。キー変更アプリを使用中なら、そのアプリの Caps Lock のルールも確認します。</li>
 </ul>
@@ -340,7 +348,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.6.1 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.6.2 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {
@@ -443,8 +451,8 @@ function route() {
     });
     if (tab === 'test' && !running && !byId('record').disabled) { running = true; animation = requestAnimationFrame(frame); }
     if (tab !== 'test' && running) stopFrames();
-    if (token === 'updates' || token === 'caps-lock' || token === 'warning') {
-        byId(token).open = true;
+    if (token === 'updates' || token === 'caps-lock' || token === 'warning' || token === 'karabiner') {
+        byId(token === 'karabiner' ? 'caps-lock' : token).open = true;
         byId(token).scrollIntoView();
     } else if (token === 'install' || token === 'auto-off') byId(token).scrollIntoView();
     else window.scrollTo({top:0,behavior:'instant'});

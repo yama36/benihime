@@ -49,10 +49,22 @@ struct MenuBarTests {
         #expect(menu.item(withTitle: "Caps Lock　長押しのみ · 内蔵キーボード未検出")?.isEnabled == true)
         #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
         #expect(menu.item(withTitle: "短押しの接続を確認…")?.isEnabled == true)
+        input.result = .unavailable(.karabinerUnavailable)
+        delegate.menuNeedsUpdate(menu)
+        #expect(menu.item(withTitle: "Caps Lock　長押しのみ · Karabiner 接続失敗")?.isEnabled == true)
+        #expect(menu.item(withTitle: "Karabiner との連携…")?.isEnabled == true)
+        input.result = .karabiner
+        delegate.menuNeedsUpdate(menu)
+        let via = try #require(menu.item(withTitle: "Caps Lock　Karabiner 経由"))
+        #expect(hasAction(via, selector: "checkCapsLockInput", target: delegate))
+        let setup = try #require(menu.item(withTitle: "Karabiner との連携…"))
+        #expect(hasAction(setup, selector: "enableShortPress", target: delegate))
+        #expect(!menu.items.contains { $0.title.contains("長押しのみ") || $0.title.contains("警告の原因") })
         input.result = .active
         delegate.menuNeedsUpdate(menu)
         let short = try #require(menu.item(withTitle: "Caps Lock　短押しで切替"))
         #expect(hasAction(short, selector: "checkCapsLockInput", target: delegate))
+        #expect(menu.item(withTitle: "Karabiner との連携…") == nil)
         #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
         #expect(menu.item(withTitle: "Caps Lock の動作確認…")?.isEnabled == true)
     }

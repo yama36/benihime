@@ -120,11 +120,11 @@ final class CapsLockLink {
         }
         input?.onPress = { [weak self] in
             guard let self, case .linked(_, true) = self.mode,
-                  self.filter.isActive, self.inputState == .active else { return }
+                  self.filter.isActive, self.inputState.listensForPress else { return }
             self.receivedPress = true
             self.pendingModifier = false
-            if let observe = self.onTestSignal { observe(.physical); return }
-            // The physical switch works even when the native lock never
+            if let observe = self.onTestSignal { observe(.press); return }
+            // A down report works even when the native lock never
             // changes, or when the LED cannot be read or written.
             self.onPress?()
         }
@@ -139,7 +139,7 @@ final class CapsLockLink {
     var inputState: CapsLockInputState { input?.state ?? .inactive }
     var warning: CapsLockWarning? {
         if let warning = filter.state.warning { return warning }
-        if inputState == .active, status.warning != nil {
+        if inputState.listensForPress, status.warning != nil {
             return .lamp
         }
         return status.warning
@@ -148,6 +148,7 @@ final class CapsLockLink {
     var inputDescription: String? {
         switch inputState {
         case .active: return "Caps Lock　短押しで切替"
+        case .karabiner: return "Caps Lock　Karabiner 経由"
         case .permissionRequired: return "Caps Lock　長押しのみ · 入力監視が未許可"
         case .unavailable(let issue): return "Caps Lock　長押しのみ · " + issue.description
         case .inactive: return nil
@@ -156,11 +157,19 @@ final class CapsLockLink {
 
     /// Recheck the optional input permission when the menu is opened.
     /// Never continuously scan keyboards while waiting for the user.
-    func retryInput() {
+    func retryInput(reconnect: Bool = false) {
         guard case .linked(_, true) = mode, filter.isActive, let input else { return }
+        if reconnect {
+            stopInput()
+            apply(mode, force: true)
+            return
+        }
         let previous = input.state
         input.start()
-        if input.state != previous { apply(mode, force: true) }
+        if input.state != previous {
+            receivedPress = false
+            apply(mode, force: true)
+        }
     }
 
     /// Only follow an explicit request. Reuse the open-lid timer and stop
@@ -221,7 +230,7 @@ final class CapsLockLink {
             }
             if acceptingKey {
                 input?.start()
-                if inputState != .active { receivedPress = false }
+                if !inputState.listensForPress { receivedPress = false }
                 if inputState != .permissionRequired { inputAccessCheck = nil }
             } else {
                 stopInput()
@@ -232,14 +241,13 @@ final class CapsLockLink {
                     lamp?.close()
                 }
             }
-            guard let current = device.read() else {
-                directLight = lamp?.setLight(on) == true
-                status = .unavailable
-                return
-            }
             // If the LED is writable independently, keep the actual lock OFF
-            // even while the lamp is on. Otherwise use the filtered latch.
-            directLight = lamp?.setLight(on) == true
+            // even while the lamp is on. Let Karabiner mirror the filtered
+            // macOS latch when it owns the physical keyboard.
+            let current = device.read()
+            if inputState == .karabiner { lamp?.close() }
+            directLight = inputState != .karabiner && lamp?.setLight(on) == true
+            guard let current else { status = .unavailable; return }
             let target = on && !directLight
             guard current != target else { status = .ready; return }
             guard device.set(target) else { status = .mismatch; return }
@@ -268,6 +276,12 @@ final class CapsLockLink {
             apply(mode, force: true)
             return nil
         }
+        // One retry per removal notification. Never rescan on every poll
+        // while the keyboard is occupied or permission is missing.
+        if inputState.issue == .disconnected && onTestSignal == nil {
+            retryInput(reconnect: true)
+            return nil
+        }
         if let check = inputAccessCheck, !keyEvent, onTestSignal == nil {
             let instant = now()
             if instant > check.deadline {
@@ -293,12 +307,12 @@ final class CapsLockLink {
         // An exclusive remapper can leave the device open but forward only
         // virtual Caps Lock events. Let an actual down report arrive first.
         // A timer-only state change never starts this fallback.
-        let unconfirmed = inputState == .active && !receivedPress && onTestSignal == nil
+        let unconfirmed = inputState.listensForPress && !receivedPress && onTestSignal == nil
         if unconfirmed && keyEvent {
             pendingModifier = true
             return nil
         }
-        if onTestSignal != nil || (inputState == .active && !(unconfirmed && awaitingPress)) {
+        if onTestSignal != nil || (inputState.listensForPress && !(unconfirmed && awaitingPress)) {
             // A long hold can change the OS latch after the physical down
             // already toggled benihime. Repair the light without toggling.
             onTestSignal?(.latch)

@@ -235,14 +235,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.updateIcon()
             KeyboardSettingsPane.inputMonitoring.open()
         }, recheck: { [weak self] in
-            self?.syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true)
-            self?.updateIcon()
+            self?.reconnectCapsLock()
         }, close: { [weak self] in self?.shortPressWindow?.close() })
+    }
+
+    private func reconnectCapsLock() {
+        guard !quitting else { return }
+        let closed = ClamshellStateReader.isClosed()
+        if closed == false, !sleeping, sessionActive, pendingSleep == nil, capsLock.inputState.listensForPress {
+            capsLock.retryInput(reconnect: true)
+            scheduleCapsTimer()
+        } else {
+            syncCapsLock(closed: closed, force: true)
+        }
+        updateIcon()
     }
 
     @objc private func checkCapsLockInput() {
         guard !quitting, !sleeping, sessionActive, pendingSleep == nil,
               ClamshellStateReader.isClosed() == false, capsLock.inputDescription != nil else { return }
+        reconnectCapsLock()
         CapsLockCheck(input: capsLock.inputState, hints: .current()).run(
             link: capsLock, enableShortPress: enableShortPress
         )
@@ -525,10 +537,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         } else if let description = capsLock.inputDescription {
             add(description, action: #selector(checkCapsLockInput), symbol: "capslock").toolTip = "Caps Lock の動作確認を開く"
             add("Caps Lock の動作確認…", action: #selector(checkCapsLockInput), symbol: "keyboard")
-            if capsLock.inputState == .permissionRequired {
-                add("短押しを有効にする…", action: #selector(enableShortPress), symbol: "hand.tap")
-            } else if capsLock.inputState.issue != nil {
-                add("短押しの接続を確認…", action: #selector(enableShortPress), symbol: "hand.tap")
+            if let title = capsLock.inputState.setupTitle {
+                add(title, action: #selector(enableShortPress), symbol: "hand.tap")
             }
         }
         let virtual = add("仮想画面を維持し、閉じたら内蔵画面を消す", action: #selector(toggleDisplay))

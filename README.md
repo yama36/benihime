@@ -11,7 +11,7 @@ MacBook Air の蓋を閉じている間も、AI エージェントやブラウ�
 Apple シリコンの MacBook、macOS 14 以降、管理者認証が必要です。内蔵バッテリーのない Mac には導入しません。
 
 1. 作業を保存して蓋を開け、Capsomnia などほかのスリープ制御アプリを終了します。
-2. 初回は MacBook で [`benihime-1.6.1-MacBook.pkg`](https://github.com/yama36/benihime/releases/download/benihime-v1.6.1/benihime-1.6.1-MacBook.pkg) をダブルクリックします。標準インストーラで内容を確認し、管理者認証を行います。旧版の削除は不要です。導入済みなら[「紅」からの更新手順](#更新と開発)を確認してください。
+2. 初回は MacBook で [`benihime-1.6.2-MacBook.pkg`](https://github.com/yama36/benihime/releases/download/benihime-v1.6.2/benihime-1.6.2-MacBook.pkg) をダブルクリックします。標準インストーラで内容を確認し、管理者認証を行います。旧版の削除は不要です。導入済みなら[「紅」からの更新手順](#更新と開発)を確認してください。
 3. 専用キーを使うには **「システム設定」→「プライバシーとセキュリティ」→「アクセシビリティ」** で benihime を許可します。「紅」の「アクセシビリティ設定を開く…」からも移動できます。[Apple の権限ガイド](https://support.apple.com/ja-jp/guide/mac-help/mh43185/mac)も確認してください。
 4. 蓋を開けたまま起動時の OFF を確認し、キーで ON、「紅」で OFF と切り替え、ランプとメニューが一致すること、テキストエディットで `abc` が小文字のまま打てることを確認します。警告が残るときは「状態を再確認」を選びます。
 
@@ -23,7 +23,7 @@ Apple シリコンの MacBook、macOS 14 以降、管理者認証が必要です
 
 - 初回は専用キーが有効です。設定は更新後も残ります。許可するまでは「紅」から操作します。解除するときは「紅」→「Caps Lock を紅姫専用にする」のチェックを外します。スリープ防止の設定はそのままです。
 - 「紅」に「短押しで切替」と表示されている場合、蓋を開けた状態で内蔵キーを押すと一度だけ切り替わります。「短押しを有効にする…」と表示されたら、[入力監視の設定](#入力監視に-benihime-がないとき)に進みます。入力監視を許可しない場合は、大文字固定が変化するまで 1 秒ほど押してください。
-- ランプの状態は通常 1 秒ごとに再確認します。蓋が閉じている間は内蔵キーの直接検知と定期確認を止めます。起動時は前回の ON を引き継がず消灯します。スリープ復帰時は現在の状態に合わせます。
+- ランプの状態は通常 1 秒ごとに再確認します。蓋が閉じている間はキーの押下検知と定期確認を止めます。起動時は前回の ON を引き継がず消灯します。スリープ復帰時は現在の状態に合わせます。
 - 通常入力では大文字にするときだけ Shift を押します。短押しで入力言語が切り替わる場合は、[「キーボード」→「テキスト入力」→「編集」](https://support.apple.com/ja-jp/guide/mac-help/mchl84525d76/mac)で「Caps Lock キーで〜と切り替える」をオフにしてください。アプリから日本語入力の設定を変更することはありません。
 - 内蔵キーボードのランプを直接制御できる場合は、大文字固定を解除してランプだけを点灯します。対応しない場合は macOS の Caps Lock と入力フィルタを併用します。保護された入力欄や独自の修飾キー判定を使うアプリにはフィルタが効かない場合があります。警告中や権限の変更後は「紅」の状態を確認してください。
 
@@ -44,14 +44,24 @@ Apple シリコンの MacBook、macOS 14 以降、管理者認証が必要です
 1. 「紅」→「短押しを有効にする…」→「入力監視設定を開く」を選び、[入力監視](https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac)で **benihime** をオンにします。
 2. 一覧にない場合は「Finder で紅姫を表示」を選び、**benihime** を「入力監視」の一覧へドラッグします。「＋」がある場合は、ファイル選択画面で **⇧⌘G** を押し、`~/Applications/benihime.app` を指定して追加することもできます。
 3. 「終了して再度開く」が表示されたら選びます。設定を開いてから最長 1 分間、許可の反映を自動で確認します。時間がたった場合や旧版では「紅」を開き直します。
-4. 「短押しで切替」と表示されたら、確認画面とメニューを閉じて Caps Lock を一度押します。入力言語も変わる場合はキーボード設定で Caps Lock による切り替えをオフにしてください。
+4. 「短押しで切替」または「Karabiner 経由」と表示されたら、確認画面とメニューを閉じて Caps Lock を一度押します。入力言語も変わる場合はキーボード設定で Caps Lock による切り替えをオフにしてください。
+
+### Karabiner-Elements を使っているとき
+
+1. Karabiner は起動したまま、設定を変えずに「紅」→「Caps Lock の動作確認…」で内蔵の Caps Lock を短く押します。入力監視の許可が必要です。
+2. 「Karabiner の Caps Lock」または「内蔵キーの押下」が「検出」になったら、確認画面を閉じます。短く 1 回押して「紅」が ON になりランプが点灯すること、もう 1 回で OFF になり消灯することを確認します。
+3. **長押しだけ効く場合**は「紅」→「Karabiner との連携…」または「短押しの接続を確認…」で「状態を再確認」を押します。変わらなければ、同じ画面で「短押し用ルールをコピー」を選びます。Karabiner-Elements の [Complex Modifications → Add your own rule](https://karabiner-elements.pqrs.org/docs/manual/configuration/add-your-own-complex-modifications/) で新規のサンプルを ⌘A → ⌘V で置き換えて Save を押します。
+
+補助ルールは[内蔵キーボード](https://karabiner-elements.pqrs.org/docs/json/complex-modifications-manipulator-definition/conditions/device/)の Caps Lock だけを [200 ミリ秒の押下](https://karabiner-elements.pqrs.org/docs/json/complex-modifications-manipulator-definition/to/hold-down-milliseconds/)にします。紅姫の終了後も有効です。元に戻すには追加した「紅姫」のルールだけをオフにします。ランプだけが反応しないときは、Karabiner の [Devices → Manipulate caps lock LED](https://karabiner-elements.pqrs.org/docs/help/troubleshooting/caps-lock-led-not-working/) を確認してください。
+
+紅姫は内蔵キーボードを優先します。使用中または未検出の場合に限り、[Karabiner の仮想キーボード](https://github.com/pqrs-org/Karabiner-DriverKit-VirtualHIDDevice/blob/main/src/DriverKit/Karabiner-DriverKit-VirtualHIDDevice/org_pqrs_Karabiner_DriverKit_VirtualHIDKeyboard.cpp)で Caps Lock を受け取ります。「紅」に「Karabiner 経由」と出ているときは、同じ仮想キーボードを経由する外付け機器の Caps Lock でも切り替わる場合があります。紅姫は Karabiner の設定ファイルを読み書きしません。
 
 ### キーが反応しないとき
 
 「紅」→「Caps Lock の動作確認…」を開き、内蔵キーを短く押してから、約 1 秒間押します。確認画面を開いている間はキーで電源設定を変更しません。自動 OFF は設定どおりに動作します。
 
-- 「内蔵キーの押下」が検出されたら確認画面を閉じ、キーを一度押してランプとメニューを確認します。
-- 入力監視を許可済みで「長押しのみ」と出た場合は「紅」→「短押しの接続を確認…」を開きます。「内蔵キーボード未検出」なら蓋を開けたまま、「キーボードが使用中」ならキー変更アプリを一時停止してから、「状態を再確認」を押します。再接続できるまでは長押しやメニューを使えます。
+- 「内蔵キーの押下」か「Karabiner の Caps Lock」が検出されたら確認画面を閉じ、キーを一度押してランプとメニューを確認します。
+- 入力監視を許可済みで「長押しのみ」と出た場合は「紅」→「短押しの接続を確認…」または「Karabiner との連携…」を開きます。蓋を開けたまま「状態を再確認」を押してください。再接続できるまでは長押しやメニューを使えます。
 - 「入力ソースの切り替え」だけが検出されたら、Caps Lock を押したときに言語が変わるか確認します。変わる場合は「キーボード」→「テキスト入力」→「編集」で「Caps Lock キーで〜と切り替える」をオフにします。「入力監視が未許可」と出ていれば、短押しの設定も行ってください。
 - 反応がなければ「キーボード」→「キーボードショートカット」→[「修飾キー」](https://support.apple.com/ja-jp/guide/mac-help/-mchlp1011/mac) で、内蔵キーボードの Caps Lock を確認します。キー変更アプリを使用中なら Caps Lock の割り当ても確認します。[Karabiner-Elements](https://karabiner-elements.pqrs.org/docs/privacy/) などが内蔵キーボードを専有する場合があります。
 
@@ -166,7 +176,7 @@ cd benihime &&
 | `~/Library/Logs/benihime/` | `stderr.log` と手動テストの `lid-check.json` を置きます。 |
 | `com.github.yama36.benihime` | ユーザー設定のドメイン。ON/OFF、仮想画面の選択、自動 OFF 条件、停止理由、復旧用の印と変更前の輝度を保存します。 |
 
-蓋のテスト時は一時ディレクトリに試行ごとの HTML を1枚作成し、終了時に削除します。専用キーのために [Core Graphics のイベントフィルタ](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)) で Caps Lock による大文字化を抑えます。内蔵キーの直接検知は [IOKit の入力条件](https://developer.apple.com/documentation/iokit/1588654-iohiddevicesetinputvaluematching) で Caps Lock のみに限定します。入力した文字の取得・保存・送信や画面収録は行いません。更新確認は明示的な操作時のみです。
+蓋のテスト時は一時ディレクトリに試行ごとの HTML を1枚作成し、終了時に削除します。専用キーのために [Core Graphics のイベントフィルタ](https://developer.apple.com/documentation/coregraphics/cgevent/tapcreate(tap:place:options:eventsofinterest:callback:userinfo:)) で Caps Lock による大文字化を抑えます。内蔵キーボードまたは Karabiner 経由の押下検知は [IOKit の入力条件](https://developer.apple.com/documentation/iokit/1588654-iohiddevicesetinputvaluematching) で Caps Lock のみに限定します。入力した文字の取得・保存・送信や画面収録は行いません。更新確認は明示的な操作時のみです。
 
 導入時だけ [管理用スクリプト](scripts/privileged.zsh) を管理者認証で実行し、所有者、パーミッション、署名、ファイルの一致を確認して導入します。更新や削除の際に既存ルールが別ユーザーのものだったり、ヘルパーが変更されていたりすると停止します。既存の sudoers 本体やディレクトリの権限は変更しません。
 
