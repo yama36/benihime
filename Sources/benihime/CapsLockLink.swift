@@ -101,6 +101,7 @@ final class CapsLockLink {
     var onTestSignal: ((CapsLockSignal) -> Void)?
     private(set) var directLight = false
     private var waitingForPermission = false
+    private var inputAccessCheck: (next: TimeInterval, deadline: TimeInterval)?
     private(set) var mode: Mode = .disabled
     private(set) var status: Status = .idle
     private var verificationAttempts = 0
@@ -161,6 +162,14 @@ final class CapsLockLink {
         if input.state != previous { apply(mode, force: true) }
     }
 
+    /// Only follow an explicit request. Reuse the open-lid timer and stop
+    /// after a minute. Opening the menu will still recheck at any time.
+    func watchInputPermission(at now: TimeInterval) {
+        retryInput()
+        guard case .linked(_, true) = mode, filter.isActive, inputState == .permissionRequired else { return }
+        inputAccessCheck = (now + 3, now + 60)
+    }
+
     var interval: TimeInterval? {
         guard case .linked(_, true) = mode else { return nil }
         if pendingModifier { return 0.15 }
@@ -212,6 +221,7 @@ final class CapsLockLink {
             if acceptingKey {
                 input?.start()
                 if inputState != .active { receivedPress = false }
+                if inputState != .permissionRequired { inputAccessCheck = nil }
             } else {
                 stopInput()
             }
@@ -241,19 +251,32 @@ final class CapsLockLink {
     }
 
     private func stopInput() {
+        inputAccessCheck = nil
         input?.stop()
         receivedPress = false
     }
 
     /// Called by a small dedicated timer. In steady state this is a single
     /// read, without any display, battery, shell command or defaults access.
-    func poll(keyEvent: Bool = false, allowActivation: Bool = true) -> Bool? {
+    func poll(keyEvent: Bool = false, allowActivation: Bool = true,
+              now: @autoclosure () -> TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool? {
         guard case let .linked(on, true) = mode else { return nil }
         let awaitingPress = pendingModifier
         pendingModifier = false
         if !filter.isActive || waitingForPermission || status.warning != nil {
             apply(mode, force: true)
             return nil
+        }
+        if let check = inputAccessCheck, !keyEvent, onTestSignal == nil {
+            let instant = now()
+            if instant > check.deadline {
+                inputAccessCheck = nil
+            } else if instant >= check.next {
+                inputAccessCheck?.next = instant + 3
+                retryInput()
+                // A newly opened input device just established its baseline.
+                if inputState != .permissionRequired { return nil }
+            }
         }
         guard let current = device.read() else { status = .unavailable; return nil }
         if current == (on && !directLight) {

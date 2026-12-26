@@ -271,6 +271,60 @@ struct CapsLockTests {
         #expect(link.poll() == false)
     }
 
+    @Test func grantingInputAccessArmsTheKeyWithoutReopeningTheMenuOrChangingPower() {
+        let input = Input()
+        input.result = .permissionRequired
+        let device = Device()
+        let link = CapsLockLink(device: device, filter: Filter(), input: input)
+        var actions = 0
+        link.onPress = { actions += 1 }
+        link.apply(off)
+        link.watchInputPermission(at: 10)
+        let initial = input.starts
+        #expect(link.poll(now: 12) == nil && input.starts == initial)
+        #expect(link.poll(now: 13) == nil && input.starts == initial + 1)
+        input.result = .active
+        #expect(link.poll(now: 15) == nil && link.inputState == .permissionRequired)
+        // A stale light when permission arrives must not be taken for a press.
+        device.value = true
+        #expect(link.poll(now: 16) == nil && link.inputState == .active)
+        #expect(!device.value && link.mode == off && actions == 0)
+        let afterGrant = input.starts
+        #expect(link.poll(now: 20) == nil && input.starts == afterGrant)
+        input.report(1)
+        input.report(1)
+        input.report(0)
+        #expect(actions == 1)
+    }
+
+    @Test func requestRetriesExpireAndNeverSurviveSuspensionOrLossOfAccessibility() {
+        let input = Input()
+        input.result = .permissionRequired
+        let filter = Filter()
+        let link = CapsLockLink(device: Device(), filter: filter, input: input)
+        link.apply(off)
+        link.watchInputPermission(at: 0)
+        let initial = input.starts
+        for t in 1...180 { #expect(link.poll(now: Double(t)) == nil) }
+        #expect(input.starts == initial + 20)
+        for mode: CapsLockLink.Mode in [.linked(on: false, acceptingKey: false), .suspended, .disabled] {
+            link.watchInputPermission(at: 200)
+            link.apply(mode)
+            #expect(link.interval == nil)
+            link.apply(off)
+            let starts = input.starts
+            #expect(link.poll(now: 210) == nil && input.starts == starts)
+        }
+        link.watchInputPermission(at: 300)
+        filter.permission = false
+        filter.state = .unavailable
+        #expect(link.poll(now: 305) == nil && input.state == .inactive)
+        filter.permission = true
+        #expect(link.poll(now: 306) == nil && link.inputState == .permissionRequired)
+        let starts = input.starts
+        #expect(link.poll(now: 320) == nil && input.starts == starts)
+    }
+
     @Test func menuAndKeyDriveTheSameTargetWithoutFeedback() {
         let device = Device()
         let link = CapsLockLink(device: device, filter: Filter())

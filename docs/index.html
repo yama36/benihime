@@ -200,11 +200,11 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.5.0-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.5.1-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
 <p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。「！」が出たら<a href="#warning">警告の対処手順</a>を確認します。</p></div>
-<div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
+<div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。<a href="#caps-lock">短押しの場合は入力監視も確認</a>します。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
 </div>
 <p>初回はスリープ防止・仮想画面・自動 OFF が有効です。閉じる前に「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認してください。</p>
 <details class="details" id="warning"><summary>「紅」に「！」が出たとき</summary>
@@ -218,17 +218,26 @@ benihime</a>
 <p class="small">「短押しを有効にする…」だけでは警告は出ません。<a href="#caps-lock">Caps Lock の動作確認</a>も利用できます。</p>
 </details>
 <details class="details" id="caps-lock"><summary>Caps Lock が反応しないとき・ランプと小文字入力を試す</summary>
-<p>「紅」で「Caps Lock を紅姫専用にする」にチェックを付けます。<a href="https://support.apple.com/ja-jp/guide/mac-help/mh43185/mac" target="_blank" rel="noopener noreferrer">アクセシビリティの許可</a>が終わると、キーとメニューの両方で切り替えられます。</p>
-<p><strong>「紅」→「短押しを有効にする…」</strong>が表示されたら、短押しを使う場合に <a href="https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac" target="_blank" rel="noopener noreferrer">入力監視</a>で benihime を許可し、「紅」を開き直します。内蔵キーボードの Caps Lock だけを直接検知します。許可しない場合は、少し長めに押してください。</p>
+<p>「紅」で「Caps Lock を紅姫専用にする」にチェックを付けます。アクセシビリティの警告が残っていたら、先に<a href="#warning">「！」の対処手順</a>を確認します。</p>
+<h3>「入力監視」に benihime がないとき</h3>
+<ol>
+<li><div><strong>「紅」→「短押しを有効にする…」→「入力監視設定を開く」</strong><p>「プライバシーとセキュリティ」→<a href="https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac" target="_blank" rel="noopener noreferrer">「入力監視」</a>で英字の <strong>benihime</strong> をオンにします。短押しが不要なら、入力監視を許可せずに 1 秒ほど長押しします。</p></div></li>
+<li><div><strong>一覧にない場合は「＋」で追加する</strong><p>下のパスをコピーして「入力監視」の一覧下の「＋」を押します。認証を求められたら Mac で認証します。ファイルを選ぶ画面で ⇧⌘G を押し、⌘V で貼り付けて Return を押します。benihime を選び「開く」または「追加」を押します。</p></div></li>
+<li><div><strong>「短押しで切替」を確認する</strong><p>「終了して再度開く」が出たら選びます。1.5.1 は設定を開いた後、最長 1 分間、許可の反映を自動で確認します。時間がたったら「紅」を開き直します。</p></div></li>
+</ol>
+<div class="codebox"><pre>~/Applications/benihime.app</pre><button class="copy">コピー</button></div>
+<p class="small">紅姫は自分のホームの「アプリケーション」にあります。1.5.1 の短押し設定で「Finder で紅姫を表示」を選ぶか、Finder で ⇧⌘H を押し、中央にある「アプリケーション」を開きます。</p>
+<h3>入力言語だけが切り替わるとき</h3>
+<p><a href="https://support.apple.com/ja-jp/guide/mac-help/mchl84525d76/mac" target="_blank" rel="noopener noreferrer">「キーボード」→「テキスト入力」→「編集」</a>で「Caps Lock キーで〜と切り替える」をオフにします。言語が変わっただけでは紅姫の ON／OFF は切り替わりません。</p>
+<h3>内蔵キーの反応を確認する</h3>
 <p><strong>「紅」→「Caps Lock の動作確認…」</strong>で内蔵キーを一度押します。確認中はキーを押してもスリープ防止を切り替えません。自動 OFF は設定どおりに動きます。</p>
 <ul>
 <li>「内蔵キーの押下」が検出されたら、確認画面を閉じてもう一度押します。大文字固定の変化がなくても切り替わります。</li>
-<li>入力ソースが切り替わった場合は、下記の入力ソース設定を確認します。</li>
+<li>「入力ソースの切り替え」だけを検出した場合は、上の入力言語の設定と「入力監視」を確認します。</li>
 <li>約1秒押しても変化がなければ、「キーボード」→「キーボードショートカット」→<a href="https://support.apple.com/ja-jp/guide/mac-help/-mchlp1011/mac" target="_blank" rel="noopener noreferrer">「修飾キー」</a>で内蔵キーボードの Caps Lock の割り当てを確認します。キー変更アプリを使用中なら、そのアプリの Caps Lock のルールも確認します。</li>
 </ul>
 <p><label for="try-key">ランプを点灯させ、英字入力で abc と打ち、最後に Shift を押しながら a と打ちます。abcA になれば正常です。</label></p>
 <input type="text" id="try-key" placeholder="ここで abcA を試す" maxlength="30" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
-<p>短押しで日本語と英字が切り替わる場合は、<a href="https://support.apple.com/ja-jp/guide/mac-help/mchl84525d76/27/mac/27" target="_blank" rel="noopener noreferrer">キーボードの入力ソース設定</a>で「Caps Lock キーで〜と切り替える」をオフにします。</p>
 <p>直接ランプを制御できない機種では、大文字化を抑える入力フィルタを併用します。保護された入力欄などでは Caps Lock が効く場合があります。更新後に警告が出たら、許可を確認して「状態を再確認」を選びます。</p>
 </details>
 <details class="details" id="updates"><summary>「紅」からアップデートする</summary>
@@ -325,7 +334,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.5.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.5.1 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {

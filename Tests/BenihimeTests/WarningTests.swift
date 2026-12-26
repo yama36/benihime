@@ -40,6 +40,43 @@ struct WarningTests {
             #expect((warning.action == .accessibility) == (fault == .accessibility || fault == .filter))
         }
         #expect(active(keyboard: .lamp).first?.instruction.contains("ON／OFF") == true)
+        #expect(active(keyboard: .accessibility).first?.instruction.contains("停止中") == true)
+    }
+
+    @Test(arguments: KeyboardSettingsPane.allCases)
+    func settingsRequestHasADirectRouteAndManualFallback(pane: KeyboardSettingsPane) {
+        let expected: (String, String) = switch pane {
+        case .accessibility: ("com.apple.preference.security?Privacy_Accessibility", "アクセシビリティ")
+        case .inputMonitoring: ("com.apple.preference.security?Privacy_ListenEvent", "入力監視")
+        case .keyboard: ("com.apple.Keyboard-Settings.extension", "キーボード")
+        }
+        for success in [true, false] {
+            var pages = [URL]()
+            var failures = [String]()
+            pane.open(using: { pages.append($0); return success }, onFailure: { failures.append($0) })
+            #expect(pages.map(\.absoluteString) == ["x-apple.systempreferences:" + expected.0])
+            #expect(failures.count == (success ? 0 : 1))
+            if !success {
+                #expect(failures.first?.contains("システム設定") == true)
+                #expect(failures.first?.contains(expected.1) == true)
+            }
+        }
+    }
+
+    @MainActor @Test func recheckReturnsFeedbackEvenWhenTheWarningIsUnchanged() {
+        let warning = active(keyboard: .accessibility)
+        func summary(_ warnings: [StatusWarning], checking: Bool = false, at date: Date? = nil) -> String {
+            WarningView(warnings: warnings, checking: checking, lastManualCheck: date,
+                        recheck: {}, perform: { _ in }, close: {}).summary
+        }
+        let first = Date(timeIntervalSince1970: 1_700_000_000)
+        let result = summary(warning, at: first)
+        #expect(result.contains("警告が 1 件残っています"))
+        #expect(result != summary(warning))
+        #expect(result != summary(warning, at: first.addingTimeInterval(1)))
+        #expect(summary(warning, checking: true, at: first).contains("確認しています"))
+        #expect(summary([], checking: true, at: first).contains("確認しています"))
+        #expect(summary([], at: first).contains("警告はありません"))
     }
 
     @Test func highTemperatureAndFailureToSleepComeFirstAndResolveIndependently() {
@@ -65,7 +102,7 @@ struct WarningTests {
             ("checking", active()), ("resolved", active())
         ]
         for (name, warnings) in examples {
-            let view = WarningView(warnings: warnings, checking: name == "checking",
+            let view = WarningView(warnings: warnings, checking: name == "checking", lastManualCheck: Date(),
                                    recheck: { Issue.record("Unexpected recheck") },
                                    perform: { _ in Issue.record("Unexpected action") }, close: {})
             let host = NSHostingView(rootView: view.background(Color(nsColor: .windowBackgroundColor)))

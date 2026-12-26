@@ -6,6 +6,37 @@ enum CapsLockSignal: Hashable {
     case physical, modifier, latch, sourceChanged
 }
 
+enum KeyboardSettingsPane: String, CaseIterable {
+    case accessibility = "com.apple.preference.security?Privacy_Accessibility"
+    case inputMonitoring = "com.apple.preference.security?Privacy_ListenEvent"
+    case keyboard = "com.apple.Keyboard-Settings.extension"
+
+    var path: String {
+        switch self {
+        case .accessibility: return "「プライバシーとセキュリティ」→「アクセシビリティ」"
+        case .inputMonitoring: return "「プライバシーとセキュリティ」→「入力監視」"
+        case .keyboard: return "「キーボード」"
+        }
+    }
+
+    func open(using openPage: (URL) -> Bool, onFailure: (String) -> Void) {
+        guard let page = URL(string: "x-apple.systempreferences:" + rawValue), openPage(page) else {
+            onFailure("アップルメニューから「システム設定」→\(path) を開いてください。")
+            return
+        }
+    }
+
+    @MainActor func open() {
+        open(using: NSWorkspace.shared.open) { message in
+            let alert = NSAlert()
+            alert.messageText = "設定画面を開けませんでした"
+            alert.informativeText = message
+            NSApp.activate()
+            alert.runModal()
+        }
+    }
+}
+
 /// Read the current HID configuration only while the user asks for help.
 /// Keep two hints, never device IDs, application lists or whole mappings.
 struct CapsLockHints {
@@ -60,11 +91,19 @@ final class CapsLockCheck: ObservableObject {
     }
 
     var advice: String {
+        guard input == .permissionRequired else { return keyAdvice }
+        let access = "短押しには「入力監視」で benihime をオンにします。許可しない場合は 1 秒ほど押してください。"
+        return keyAdvice.isEmpty ? access : keyAdvice + "\n" + access
+    }
+
+    private var keyAdvice: String {
+        if signals.contains(.sourceChanged) {
+            // Changing sources can also come from the menu or an app switch.
+            // It is a hint, never a physical Caps Lock press.
+            return "Caps Lock で入力ソースが変わる場合は「キーボード」→「テキスト入力」→「編集」で「Caps Lock キーで〜と切り替える」をオフにします。"
+        }
         if hints.remapped {
             return "内蔵キーボードの Caps Lock に別の動作が割り当てられています。「キーボードショートカット」→「修飾キー」とキー変更アプリを確認してください。"
-        }
-        if signals.contains(.sourceChanged) {
-            return "入力ソースが切り替わりました。「キーボード」→「テキスト入力」→「編集」で Caps Lock による切り替えを確認してください。"
         }
         if signals.contains(.physical) {
             return "内蔵キーの押下が紅姫に届きました。この画面を閉じて、もう一度押すと切り替わります。"
@@ -72,24 +111,28 @@ final class CapsLockCheck: ObservableObject {
         if hints.karabinerKeyboard {
             return "Karabiner の仮想キーボードを検出しました。反応しない場合は、内蔵キーボードの Caps Lock に関係するルールを確認してください。"
         }
-        if input == .permissionRequired {
-            return "短押しには「紅」→「短押しを有効にする…」から入力監視を許可します。許可しない場合は少し長めに押してください。"
-        }
         if signals.contains(.latch) && input != .active {
             return "大文字固定の変化を確認しました。この画面を閉じて、同じ長さで押すと切り替わります。"
         }
+        if input == .permissionRequired { return "" }
         return "反応がなければ「キーボードショートカット」→「修飾キー」の Caps Lock と、キー変更アプリでの割り当てを確認してください。"
     }
 
-    func run(link: CapsLockLink) {
+    func makeAlert() -> NSAlert {
         let alert = NSAlert()
         alert.messageText = "Caps Lock の動作確認"
-        alert.informativeText = "内蔵キーを短く押し、反応がなければ 1 秒間押してください。確認中はキーでスリープ防止を切り替えません。"
+        alert.informativeText = "内蔵キーを短く押し、反応がなければ 1 秒間押してください。ON／OFF を試すにはこの画面を閉じてください。"
         alert.addButton(withTitle: "閉じる")
         alert.addButton(withTitle: "キーボード設定を開く…")
+        if input == .permissionRequired { alert.addButton(withTitle: "短押しを有効にする…") }
         let view = NSHostingView(rootView: CapsLockCheckView(check: self))
         view.setFrameSize(view.fittingSize)
         alert.accessoryView = view
+        return alert
+    }
+
+    func run(link: CapsLockLink, enableShortPress: () -> Void) {
+        let alert = makeAlert()
         let center = DistributedNotificationCenter.default()
         let observer = center.addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
@@ -102,10 +145,8 @@ final class CapsLockCheck: ObservableObject {
         let result = alert.runModal()
         center.removeObserver(observer)
         link.onTestSignal = nil
-        if result == .alertSecondButtonReturn,
-           let page = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
-            NSWorkspace.shared.open(page)
-        }
+        if result == .alertSecondButtonReturn { KeyboardSettingsPane.keyboard.open() }
+        if result == .alertThirdButtonReturn && input == .permissionRequired { enableShortPress() }
     }
 }
 
@@ -121,27 +162,30 @@ struct CapsLockCheckView: View {
                 Divider()
                 row("macOS の Caps Lock 通知", detected: check.signals.contains(.modifier))
                 row("大文字固定の変化", detected: check.signals.contains(.latch))
-                row("入力ソースの切り替え", detected: check.signals.contains(.sourceChanged))
+                row("入力ソースの切り替え", detected: check.signals.contains(.sourceChanged), isHint: true)
             }
             .padding(12)
             .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
             Text(check.advice)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: 78, alignment: .topLeading)
+                .frame(height: check.input == .permissionRequired ? 108 : 78, alignment: .topLeading)
         }
         .frame(width: 340, alignment: .leading)
     }
 
-    private func row(_ label: String, detected: Bool, waiting: String = "未検出") -> some View {
+    private func row(_ label: String, detected: Bool, waiting: String = "未検出", isHint: Bool = false) -> some View {
         HStack {
             Text(label)
             Spacer()
-            if detected {
+            if detected && isHint {
+                Label("切り替わりました", systemImage: "arrow.left.arrow.right").foregroundStyle(.orange)
+            } else if detected {
                 Label("検出", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
             } else {
                 Text(waiting).foregroundStyle(.secondary)
             }
         }
+        .frame(minHeight: 19)
     }
 }

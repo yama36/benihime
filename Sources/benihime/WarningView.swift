@@ -5,11 +5,22 @@ import SwiftUI
 struct WarningView: View {
     let warnings: [StatusWarning]
     let checking: Bool
+    let lastManualCheck: Date?
     let recheck: () -> Void
     let perform: (StatusWarning.Action) -> Void
     let close: () -> Void
 
     private var resolved: Bool { warnings.isEmpty && !checking }
+
+    var summary: String {
+        if resolved { return "現在、紅姫からの警告はありません。" }
+        if checking { return "状態を確認しています…" }
+        if let lastManualCheck {
+            let time = lastManualCheck.formatted(date: .omitted, time: .standard)
+            return "\(time) に再確認しました。警告が \(warnings.count) 件残っています。"
+        }
+        return "確認が必要な項目が \(warnings.count) 件あります。"
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -23,9 +34,8 @@ struct WarningView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(resolved ? "警告は解消しました" : warnings.isEmpty ? "状態を確認中…" : "警告の原因と対処")
                         .font(.title2.bold())
-                    Text(resolved ? "現在、紅姫からの警告はありません。" :
-                        (warnings.isEmpty ? "確認が終わるまでお待ちください。" : "確認が必要な項目が \(warnings.count) 件あります。"))
-                        .foregroundStyle(.secondary)
+                    Text(summary).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             if !warnings.isEmpty {

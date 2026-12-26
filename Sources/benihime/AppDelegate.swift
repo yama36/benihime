@@ -12,6 +12,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private weak var powerLabel: NSMenuItem?
     private weak var powerAction: NSMenuItem?
     private var warningWindow: NSWindow?
+    private var shortPressWindow: NSWindow?
+    private var lastManualCheck: Date?
     private weak var warningItem: NSMenuItem?
     private let updater = AppUpdater()
     private weak var updateItem: NSMenuItem?
@@ -172,12 +174,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkCapsLock(keyEvent: Bool) {
         guard !quitting, !sleeping, sessionActive, pendingSleep == nil else { return }
         let warning = capsLock.warning
+        let input = capsLock.inputState
         let verifying = capsLock.status == .verifying
         if let enabled = capsLock.poll(keyEvent: keyEvent, allowActivation: keyEvent || preferences.stopReason == nil) {
             acceptCapsLock(enabled)
         }
         scheduleCapsTimer()
-        if warning != capsLock.warning || verifying != (capsLock.status == .verifying) { updateIcon() }
+        if input != capsLock.inputState || warning != capsLock.warning || verifying != (capsLock.status == .verifying) {
+            updateIcon()
+        }
     }
 
     private func acceptCapsLock(_ enabled: Bool) {
@@ -199,36 +204,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openAccessibility() {
-        syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true, prompt: true)
-        if capsLock.permissionRequired || capsLock.warning == .filter,
-           let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-            NSWorkspace.shared.open(page)
-        }
-        updateIcon()
+        // Follow the explicit command even if access changed while the menu
+        // was open. Launching the permission prompt again can obscure Settings.
+        KeyboardSettingsPane.accessibility.open()
     }
 
     @objc private func enableShortPress() {
-        guard capsLock.inputState == .permissionRequired else { return }
-        let dialog = NSAlert()
-        dialog.messageText = "Caps Lock の短押しを使いますか？"
-        dialog.informativeText = "macOS の「入力監視」で benihime を許可すると、内蔵キーボードの Caps Lock を押した瞬間に切り替わります。紅姫はこのキーだけを検知し、入力した文字を記録・送信しません。許可後は「紅」を開き直してください。"
-        dialog.addButton(withTitle: "入力監視設定を開く")
-        dialog.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
-        guard dialog.runModal() == .alertFirstButtonReturn else { return }
-        BuiltInCapsLockInput.requestAccess()
-        capsLock.retryInput()
-        if capsLock.inputState == .permissionRequired,
-           let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
-            NSWorkspace.shared.open(page)
+        if shortPressWindow?.isVisible != true {
+            let host = NSHostingController(rootView: shortPressContent())
+            host.sizingOptions = [.preferredContentSize]
+            let window = NSWindow(contentViewController: host)
+            window.title = "紅姫　Caps Lock の短押し"
+            window.styleMask = [.titled, .closable]
+            window.isReleasedWhenClosed = false
+            window.setContentSize(host.view.fittingSize)
+            window.center()
+            shortPressWindow = window
         }
-        scheduleCapsTimer()
-        updateIcon()
+        NSApp.activate()
+        shortPressWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    private func shortPressContent() -> ShortPressSetup {
+        ShortPressSetup(input: capsLock.inputState, app: Bundle.main.bundleURL, request: { [weak self] in
+            guard let self, !self.quitting, self.capsLock.inputState == .permissionRequired else { return }
+            BuiltInCapsLockInput.requestAccess()
+            self.capsLock.watchInputPermission(at: self.now)
+            self.scheduleCapsTimer()
+            self.updateIcon()
+            KeyboardSettingsPane.inputMonitoring.open()
+        }, recheck: { [weak self] in
+            self?.syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true)
+            self?.updateIcon()
+        }, close: { [weak self] in self?.shortPressWindow?.close() })
     }
 
     @objc private func checkCapsLockInput() {
         guard !quitting, !sleeping, sessionActive, pendingSleep == nil,
               ClamshellStateReader.isClosed() == false, capsLock.inputDescription != nil else { return }
-        CapsLockCheck(input: capsLock.inputState, hints: .current()).run(link: capsLock)
+        CapsLockCheck(input: capsLock.inputState, hints: .current()).run(
+            link: capsLock, enableShortPress: enableShortPress
+        )
         // A delayed OS modifier change during the check must not escape
         // as a new request. Resync to the current (possibly auto-OFF) state.
         syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true)
@@ -377,7 +393,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !quitting else { return false }
         sender.activate()
         if updater.reveal() { return false }
-        if let window = warningWindow, window.isVisible {
+        if let window = shortPressWindow, window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        } else if let window = warningWindow, window.isVisible {
             window.makeKeyAndOrderFront(nil)
         } else if let window = settingsWindow, window.isVisible {
             window.makeKeyAndOrderFront(nil)
@@ -398,6 +416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             quitting = true
             updater.close()
             warningWindow?.close()
+            shortPressWindow?.close()
             capsTimer?.invalidate()
             capsTimer = nil
             capsLock.apply(.disabled)
@@ -420,6 +439,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateIcon() {
+        if let window = shortPressWindow, window.isVisible,
+           let host = window.contentViewController as? NSHostingController<ShortPressSetup>,
+           host.rootView.input != capsLock.inputState {
+            host.rootView = shortPressContent()
+        }
         let warnings = warnings
         let issue = !warnings.isEmpty
         updateWarningPresentation(warnings)
@@ -470,7 +494,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         powerLabel = add(power.description, symbol: "power")
         if let reason = preferences.stopReason { add(reason.description, symbol: "pause.circle") }
-        if let warning = capsLock.warning { add(warning.rawValue, symbol: "capslock") }
+        if let warning = capsLock.warning {
+            let needsAccess = warning == .accessibility
+            let item = add(warning.rawValue, action: needsAccess ? #selector(openAccessibility) : #selector(showWarnings),
+                           symbol: "capslock")
+            item.toolTip = needsAccess ? "アクセシビリティ設定を開く" : "警告の原因と対処を表示"
+        }
         if sleepFailed { add("スリープ要求に失敗 · 復旧手順を確認", symbol: "exclamationmark.triangle") }
         let video = display.virtualMode.map { " · " + $0 } ?? ""
         add(display.state.description + video, symbol: "display.2")
@@ -488,11 +517,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         updatePowerAction()
         let link = add("Caps Lock を紅姫専用にする", action: #selector(toggleCapsLockLink))
         link.state = preferences.capsLockLinked ? .on : .off
-        link.toolTip = "点灯で ON、消灯で OFF。英字の大文字には Shift を使います。"
-        if capsLock.permissionRequired {
+        link.toolTip = capsLock.permissionRequired ? "許可が反映されるまで、切り替えにはメニューを使います。" :
+            "点灯で ON、消灯で OFF。英字の大文字には Shift を使います。"
+        if capsLock.permissionRequired || capsLock.warning == .filter {
             add("アクセシビリティ設定を開く…", action: #selector(openAccessibility), symbol: "accessibility")
         } else if let description = capsLock.inputDescription {
-            add(description, symbol: "capslock")
+            add(description, action: #selector(checkCapsLockInput), symbol: "capslock").toolTip = "Caps Lock の動作確認を開く"
             add("Caps Lock の動作確認…", action: #selector(checkCapsLockInput), symbol: "keyboard")
             if capsLock.inputState == .permissionRequired {
                 add("短押しを有効にする…", action: #selector(enableShortPress), symbol: "hand.tap")
@@ -618,11 +648,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc private func retry() {
         guard !quitting, pendingSleep == nil else { return }
         if display.state.needsAttention { display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed()) }
+        lastManualCheck = Date()
         refresh(forceAudit: true)
+        presentWarnings()
     }
 
     private func warningContent(_ warnings: [StatusWarning]) -> WarningView {
-        WarningView(warnings: warnings, checking: checkingWarnings, recheck: { [weak self] in self?.retry() },
+        WarningView(warnings: warnings, checking: checkingWarnings, lastManualCheck: lastManualCheck,
+                    recheck: { [weak self] in self?.retry() },
                     perform: { [weak self] action in
             switch action {
             case .accessibility: self?.openAccessibility()
@@ -641,11 +674,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         guard let window = warningWindow, window.isVisible,
               let host = window.contentViewController as? NSHostingController<WarningView>,
-              host.rootView.warnings != warnings || host.rootView.checking != checkingWarnings else { return }
+              host.rootView.warnings != warnings || host.rootView.checking != checkingWarnings ||
+              host.rootView.lastManualCheck != lastManualCheck else { return }
         host.rootView = warningContent(warnings)
     }
 
     @objc private func showWarnings() {
+        if warningWindow?.isVisible != true { lastManualCheck = nil }
+        presentWarnings()
+    }
+
+    private func presentWarnings() {
         if let window = warningWindow, window.isVisible {
             updateWarningPresentation(warnings)
             NSApp.activate()

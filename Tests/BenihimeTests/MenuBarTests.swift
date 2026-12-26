@@ -26,6 +26,8 @@ struct MenuBarTests {
         #expect(warning.title.contains("Caps Lock"))
         #expect(warning.toolTip?.contains("アクセシビリティ") == true)
         #expect(menu.item(withTitle: "状態を再確認")?.isEnabled == true)
+        let permission = try #require(menu.item(withTitle: CapsLockWarning.accessibility.rawValue))
+        #expect(hasAction(permission, selector: "openAccessibility", target: delegate))
         #expect(menu.item(withTitle: "アクセシビリティ設定を開く…")?.isEnabled == true)
         #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
         filter.permission = true
@@ -34,7 +36,8 @@ struct MenuBarTests {
         delegate.menuNeedsUpdate(menu)
         #expect(menu.item(withTitle: "アクセシビリティ設定を開く…") == nil)
         #expect(!menu.items.contains { $0.title.hasPrefix("警告の原因と対処…") })
-        #expect(menu.item(withTitle: "Caps Lock　少し長めに押して切替") != nil)
+        let hold = try #require(menu.item(withTitle: "Caps Lock　少し長めに押して切替"))
+        #expect(hasAction(hold, selector: "checkCapsLockInput", target: delegate))
         let enable = try #require(menu.item(withTitle: "短押しを有効にする…"))
         #expect(enable.isEnabled && enable.action == NSSelectorFromString("enableShortPress"))
         #expect(delegate.responds(to: enable.action))
@@ -43,9 +46,15 @@ struct MenuBarTests {
         #expect(delegate.responds(to: check.action))
         input.result = .active
         delegate.menuNeedsUpdate(menu)
-        #expect(menu.item(withTitle: "Caps Lock　短押しで切替") != nil)
+        let short = try #require(menu.item(withTitle: "Caps Lock　短押しで切替"))
+        #expect(hasAction(short, selector: "checkCapsLockInput", target: delegate))
         #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
         #expect(menu.item(withTitle: "Caps Lock の動作確認…")?.isEnabled == true)
+    }
+
+    private func hasAction(_ item: NSMenuItem, selector: String, target: AppDelegate) -> Bool {
+        item.isEnabled && item.action == NSSelectorFromString(selector) && item.target === target &&
+            target.responds(to: item.action)
     }
 
     @Test(arguments: [true, false])

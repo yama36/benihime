@@ -99,7 +99,7 @@ struct StatusWarning: Equatable, Identifiable {
         switch reason {
         case .accessibility:
             return Self(.keyboard, reason.rawValue,
-                "「アクセシビリティ」で benihime をオンにし、「状態を再確認」を押します。すでにオンなら一度オフにして戻します。一覧にないときは「＋」から、Finder で表示した紅姫を追加してください。", action: .accessibility)
+                "許可が反映されるまで Caps Lock での切り替えは停止中です。「プライバシーとセキュリティ」→「アクセシビリティ」で benihime をオンにします。すでにオンなら一度オフにして戻し、一覧にない場合は「＋」で追加してください。", action: .accessibility)
         case .filter:
             return Self(.keyboard, reason.rawValue,
                 "アクセシビリティで benihime の許可を確認し、キー割り当てを変更するアプリを一時停止して「状態を再確認」を押します。解消するまで「紅」から操作してください。", action: .accessibility)
