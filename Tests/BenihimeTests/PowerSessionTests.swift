@@ -23,15 +23,47 @@ struct PowerSessionTests {
         deinit { defaults.removePersistentDomain(forName: name) }
     }
 
-    @Test func firstUseDefaultsOnAndExplicitOffPersists() {
+    @Test func firstUseStartsOffWithTheDedicatedKeyAndVirtualDisplayAvailable() {
         let fake = Fake()
         let preferences = Preferences(fake.defaults)
-        #expect(preferences.awake && preferences.virtualDisplay && preferences.capsLockLinked)
-        preferences.awake = false
+        #expect(!preferences.awake && preferences.virtualDisplay && preferences.capsLockLinked)
+        preferences.beginSession()
+        #expect(fake.defaults.persistentDomain(forName: fake.name)?["Awake"] as? Bool == false)
+        #expect(fake.session().reconcile(enabled: preferences.awake) == .off)
+        #expect(fake.writes.isEmpty)
+    }
+
+    @Test func onlyLaunchingResetsTheRequestAndRestoresAnOwnedPowerChange() {
+        let fake = Fake()
+        let preferences = Preferences(fake.defaults)
+        preferences.awake = true
         preferences.virtualDisplay = false
         preferences.capsLockLinked = false
+        var config = preferences.autoOff
+        config.enabled = false
+        config.batteryPercent = 30
+        preferences.autoOff = config
+        #expect(fake.session().reconcile(enabled: preferences.awake) == .on)
         let next = Preferences(fake.defaults)
+        #expect(next.awake)
+        next.beginSession()
         #expect(!next.awake && !next.virtualDisplay && !next.capsLockLinked)
+        #expect(next.autoOff == config)
+        #expect(fake.defaults.bool(forKey: PowerSession.ownershipKey))
+        #expect(fake.session().reconcile(enabled: next.awake) == .off)
+        #expect(fake.writes == [true, false])
+        #expect(!fake.defaults.bool(forKey: PowerSession.ownershipKey))
+    }
+
+    @Test func startingOffKeepsAutoStopHistoryAndLeavesExternalPowerSettingsAlone() {
+        let fake = Fake()
+        let preferences = Preferences(fake.defaults)
+        preferences.stop(for: .highHeat)
+        fake.setting = true
+        preferences.beginSession()
+        #expect(preferences.stopReason == .highHeat && !preferences.awake)
+        #expect(fake.session().reconcile(enabled: preferences.awake) == .external)
+        #expect(fake.writes.isEmpty)
     }
 
     @Test func verifiesBothDirectionsAndAvoidsRepeatedWrites() {

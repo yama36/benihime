@@ -70,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        preferences.beginSession()
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusItem = item
         item.menu = makeMenu(for: item.button)
@@ -526,6 +527,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             add("Caps Lock の動作確認…", action: #selector(checkCapsLockInput), symbol: "keyboard")
             if capsLock.inputState == .permissionRequired {
                 add("短押しを有効にする…", action: #selector(enableShortPress), symbol: "hand.tap")
+            } else if capsLock.inputState.issue != nil {
+                add("短押しの接続を確認…", action: #selector(enableShortPress), symbol: "hand.tap")
             }
         }
         let virtual = add("仮想画面を維持し、閉じたら内蔵画面を消す", action: #selector(toggleDisplay))

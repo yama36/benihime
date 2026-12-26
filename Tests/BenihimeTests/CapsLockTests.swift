@@ -63,7 +63,40 @@ struct CapsLockTests {
     private let on = CapsLockLink.Mode.linked(on: true, acceptingKey: true)
     private let off = CapsLockLink.Mode.linked(on: false, acceptingKey: true)
 
-    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable])
+    @Test func launchClearsThePreviousLampAndReconnectingRequiresAFreshPress() {
+        let name = "benihime-keyboard-launch-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        let preferences = Preferences(defaults)
+        preferences.awake = true
+        let device = Device()
+        let lamp = Lamp()
+        let input = Input()
+        device.value = true
+        lamp.light = true
+        input.result = .unavailable(.missing)
+        let link = CapsLockLink(device: device, filter: Filter(), lamp: lamp, input: input)
+        var presses = 0
+        link.onPress = { presses += 1 }
+        preferences.beginSession()
+        let startup = CapsLockLink.Mode.current(
+            enabled: preferences.capsLockLinked, active: true, awake: preferences.awake,
+            power: .checking, closed: false, pendingSleep: false
+        )
+        link.apply(startup)
+        #expect(startup == off && !device.value && !lamp.light)
+        #expect(link.inputState == .unavailable(.missing))
+        input.result = .active
+        link.retryInput()
+        #expect(link.inputState == .active && link.poll() == nil)
+        #expect(!lamp.light && presses == 0)
+        input.report(1)
+        input.report(1)
+        input.report(0)
+        #expect(presses == 1)
+    }
+
+    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable(.missing)])
     func checkingInputsNeverChangesPowerAndEndsCleanly(source: CapsLockInputState) {
         let device = Device()
         let input = Input()
@@ -248,7 +281,7 @@ struct CapsLockTests {
         #expect(input.state == .inactive && actions == 1)
     }
 
-    @Test(arguments: [CapsLockInputState.permissionRequired, .unavailable])
+    @Test(arguments: [CapsLockInputState.permissionRequired, .unavailable(.missing)])
     func modifierFallbackAndGrantWithoutRestart(result: CapsLockInputState) {
         let input = Input()
         input.result = result

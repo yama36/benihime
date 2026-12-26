@@ -13,6 +13,9 @@ contents="$app/Contents"
 /bin/mkdir -p "$contents/MacOS" "$contents/Resources"
 /usr/bin/install -m 0755 .build/release/benihime "$contents/MacOS/benihime"
 /usr/bin/install -m 0755 .build/release/benihime-pmset "$stage/benihime-pmset"
+# The linker leaves local object paths in the debug map. Strip only the
+# distribution copies, before signing and calculating the helper digest.
+/usr/bin/strip -S "$contents/MacOS/benihime" "$stage/benihime-pmset"
 /usr/bin/install -m 0644 resources/Info.plist "$contents/Info.plist"
 /usr/bin/install -m 0644 resources/AppIcon.icns resources/UpdatePublicKey LICENSE docs/index.html "$contents/Resources/"
 /usr/bin/install -m 0755 scripts/uninstall.sh scripts/session.zsh scripts/privileged.zsh "$contents/Resources/"

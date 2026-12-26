@@ -28,7 +28,14 @@ struct PanelSessionTests {
         var creates = 0
         var releases = 0
 
-        func connect() -> Bool { events.append("connect"); connected = true; return true }
+        func currentPanelMode() -> VirtualDisplaySpec? {
+            VirtualDisplaySpec(width: 1470, height: 956, pixelWidth: 2940, pixelHeight: 1912)
+        }
+        func connect(matching mode: VirtualDisplaySpec) -> Bool {
+            events.append("connect")
+            connected = true
+            return true
+        }
         func route() -> DisplayRoute { video }
         func mirror(panel: CGDirectDisplayID) -> Bool { events.append("mirror \(panel)"); return acceptsMirror }
         func disconnect() {
@@ -133,6 +140,18 @@ struct PanelSessionTests {
         session.update(enabled: false, lidClosed: true, now: 53)
         #expect(book.events.suffix(3) == ["disable 7 keeping 42", "enable 7", "disconnect"])
         #expect(book.releases == 1)
+    }
+
+    @Test func unexpectedSizeRestoresThePanelBeforeReleasingTheLastDesktop() {
+        let session = book.session()
+        session.update(enabled: true, lidClosed: false, now: 0)
+        session.update(enabled: true, lidClosed: true, now: 1)
+        book.video = .sizeMismatch
+        session.update(enabled: true, lidClosed: true, now: 2)
+        #expect(session.state == .sizeMismatch && book.connected)
+        #expect(book.events == ["connect", "disable 7 keeping 42", "enable 7"])
+        session.update(enabled: true, lidClosed: false, now: 4)
+        #expect(!book.connected && book.events.last == "disconnect" && book.releases == 1)
     }
 
     @Test func alreadyOffAndUnknownTopologyNeverTriggerPanelWrites() {

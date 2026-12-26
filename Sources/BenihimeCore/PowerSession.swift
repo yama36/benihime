@@ -82,7 +82,14 @@ public struct Preferences {
     private let defaults: UserDefaults
     public init(_ defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        defaults.register(defaults: ["Awake": true, "VirtualDisplay": true, "CapsLockLinked": true])
+        defaults.register(defaults: ["Awake": false, "VirtualDisplay": true, "CapsLockLinked": true])
+    }
+
+    /// Only a new GUI process starts a session. A diagnostic read or a wake
+    /// must not cancel the current request. Keep stop and recovery records.
+    public func beginSession() {
+        defaults.set(false, forKey: "Awake")
+        defaults.synchronize()
     }
 
     public var awake: Bool {

@@ -2,7 +2,12 @@ import Foundation
 import IOKit.hid
 
 enum CapsLockInputState: Equatable {
-    case inactive, active, permissionRequired, unavailable
+    case inactive, active, permissionRequired, unavailable(KeyboardIssue)
+
+    var issue: KeyboardIssue? {
+        if case let .unavailable(issue) = self { return issue }
+        return nil
+    }
 }
 
 protocol CapsLockInput: AnyObject {
@@ -50,22 +55,24 @@ final class BuiltInCapsLockInput: CapsLockInput {
         }
         guard state != .active else { return }
         stop()
-        let match = [kIOHIDElementUsagePageKey: CapsLockPress.page,
-                     kIOHIDElementUsageKey: CapsLockPress.usage] as CFDictionary
-        guard let (keyboard, _) = BuiltInKeyboard.open(matching: match, output: false) else {
-            state = .unavailable
+        let keyboard: IOHIDDevice
+        switch BuiltInKeyboard.open(.key) {
+        case let .success((device, _)):
+            keyboard = device
+        case .failure(let issue):
+            state = BuiltInKeyboard.permitted ? .unavailable(issue) : .permissionRequired
             return
         }
         device = keyboard
         let context = Unmanaged.passUnretained(self).toOpaque()
-        IOHIDDeviceSetInputValueMatching(keyboard, match)
+        IOHIDDeviceSetInputValueMatching(keyboard, BuiltInKeyboard.Element.key.matching)
         IOHIDDeviceRegisterInputValueCallback(keyboard, { context, result, _, value in
             guard let context, result == kIOReturnSuccess else { return }
             Unmanaged<BuiltInCapsLockInput>.fromOpaque(context).takeUnretainedValue().receive(value)
         }, context)
         IOHIDDeviceRegisterRemovalCallback(keyboard, { context, _, _ in
             guard let context else { return }
-            Unmanaged<BuiltInCapsLockInput>.fromOpaque(context).takeUnretainedValue().state = .unavailable
+            Unmanaged<BuiltInCapsLockInput>.fromOpaque(context).takeUnretainedValue().state = .unavailable(.disconnected)
         }, context)
         started = mach_absolute_time()
         state = .active

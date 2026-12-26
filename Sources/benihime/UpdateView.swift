@@ -51,7 +51,7 @@ struct UpdateContent: View {
                 controls { closeButton }
             case let .ready(update):
                 message("バージョン \(update.version) に更新できます", icon: "checkmark.shield.fill", color: .green,
-                        detail: "署名を確認しました。作業を保存し、蓋を開けたままインストーラで認証してください。仮想画面は一度止まり、設定は引き継がれます。")
+                        detail: "署名を確認しました。作業を保存し、蓋を開けたまま認証してください。更新後はスリープ防止が OFF で起動します。自動 OFF などの設定は引き継がれます。")
                 controls {
                     Button("あとで") { action(.close) }.keyboardShortcut(.cancelAction)
                     Button("アップデートする") { action(.install) }.keyboardShortcut(.defaultAction)

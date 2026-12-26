@@ -41,7 +41,7 @@ struct CapsLockCheckTests {
         #expect(!check.advice.contains("届きました"))
     }
 
-    @Test(arguments: [CapsLockInputState.permissionRequired, .active, .unavailable, .inactive])
+    @Test(arguments: [CapsLockInputState.permissionRequired, .active, .unavailable(.occupied), .inactive])
     func setupShowsWhereToFindTheInstalledAppAndReportsPermissionChanges(input: CapsLockInputState) throws {
         let app = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Applications/benihime.app")
         let setup = ShortPressSetup(input: input, app: app, request: { Issue.record("Unexpected permission request") },
@@ -62,12 +62,13 @@ struct CapsLockCheckTests {
         #expect(rep.pixelsWide > 0 && rep.pixelsHigh > 0)
     }
 
-    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable])
+    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable(.missing)])
     func diagnosticFitsTheSamePanelBeforeAndAfterAPress(input: CapsLockInputState) throws {
         let check = CapsLockCheck(input: input, hints: .init())
         let buttons = check.makeAlert().buttons.map(\.title)
         #expect(buttons.prefix(2) == ["閉じる", "キーボード設定を開く…"])
         #expect(buttons.contains("短押しを有効にする…") == (input == .permissionRequired))
+        #expect(buttons.contains("短押しの接続を確認…") == (input.issue != nil))
         let view = CapsLockCheckView(check: check)
         let before = try #require(ImageRenderer(content: view).nsImage)
         let hosted = NSHostingView(rootView: view).fittingSize

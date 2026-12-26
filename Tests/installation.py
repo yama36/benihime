@@ -44,20 +44,15 @@ fake_agent() {
         print)
             if [[ "$2" == "gui/$UID" ]]; then return 0; fi
             [[ -f "$LAB/running" ]] || return 1
-            if [[ -f "$LAB/pending-stop" ]]; then
-                print 0 > "$LAB/sleep"
-                print 0 > "$LAB/Awake"
-                print 0 > "$LAB/ManagedSleepDisabled"
-                /bin/rm -f "$LAB/pending-stop"
-            fi
             print "state = running" ;;
         bootstrap)
             [[ ! -e "$LAB/no-start" ]] || return 92
             [[ -f "$3" && -f "$LAB/rules/benihime" ]] || return 93
+            [[ "$(<"$LAB/sleep")" == 0 ]] || return 94
             touch "$LAB/running"
-            if [[ -f "$LAB/stop-during-install" ]]; then touch "$LAB/pending-stop"; fi
-            local enabled=1
-            if [[ -f "$LAB/Awake" ]]; then enabled=$(<"$LAB/Awake"); fi
+            local enabled=0
+            if [[ -f "$LAB/unexpected-on" ]]; then enabled=1; fi
+            print "$enabled" > "$LAB/Awake"
             print "$enabled" > "$LAB/sleep"
             print "$enabled" > "$LAB/ManagedSleepDisabled" ;;
         bootout) /bin/rm -f "$LAB/running" ;;
@@ -163,6 +158,16 @@ def run_tests(lab, packed=None):
     sleep = lab / "sleep"
     token = lab / "update-token"
     files = [app, agent, helper, rule, lab / "running"]
+    power_files = [sleep, lab / "Awake", lab / "ManagedSleepDisabled"]
+
+    def simulate_on():
+        for path in power_files:
+            path.write_text("1\n")
+
+    def check_launched_off():
+        assert all(path.exists() for path in files)
+        assert all(path.read_text().strip() == "0" for path in power_files)
+
     sleep.write_text("0\n")
     (lab / "desktop").touch()
     assert "MacBook" in run(succeeds=False)
@@ -176,21 +181,22 @@ def run_tests(lab, packed=None):
     errors = run(succeeds=False)
     assert not any(path.exists() for path in files), ([str(p) for p in files if p.exists()], errors[-2300:])
     (lab / "no-start").unlink()
+    (lab / "unexpected-on").touch()
+    assert "起動後の SleepDisabled" in run(succeeds=False)
+    assert sleep.read_text().strip() == "0" and not any(path.exists() for path in files)
+    (lab / "unexpected-on").unlink()
     run()
-    assert all(path.exists() for path in files)
-    assert sleep.read_text().strip() == "1"
+    check_launched_off()
     (lab / "unset").unlink()
     assert rule.stat().st_mode & 0o777 == 0o440
     assert helper.stat().st_mode & 0o777 == 0o755
 
     token.touch()
-    (lab / "stop-during-install").touch()
+    simulate_on()
     run()
-    assert all(path.exists() for path in files)
-    assert sleep.read_text().strip() == "0" and (lab / "Awake").read_text().strip() == "0"
-    (lab / "stop-during-install").unlink()
+    check_launched_off()
     run()
-    assert sleep.read_text().strip() == "0"
+    check_launched_off()
     old = (rule.read_bytes(), helper.read_bytes())
     (lab / "bad-config").touch()
     run(action="uninstall", succeeds=False)
@@ -238,14 +244,13 @@ def run_tests(lab, packed=None):
         assert not any(path.exists() for path in files), ([str(p) for p in files if p.exists()], errors[-2200:])
         (lab / "no-start").unlink()
         run("package")
-        assert all(path.exists() for path in files)
-        assert sleep.read_text().strip() == "1"
+        check_launched_off()
         token.touch()
+        simulate_on()
         run("package")
-        assert sleep.read_text().strip() == "1"
-        (lab / "Awake").write_text("0\n")
+        check_launched_off()
         run("package")
-        assert sleep.read_text().strip() == "0"
+        check_launched_off()
         previous = [rule, helper, agent, app / "Contents/MacOS/benihime"]
         before = [file.read_bytes() for file in previous]
         (lab / "no-start").touch()
@@ -264,7 +269,7 @@ def run_tests(lab, packed=None):
     app.symlink_to(home)
     assert "シンボリックリンク" in run(succeeds=False)
     assert home.is_dir()
-    print("OK  isolated install, ON, auto-OFF at launch, OFF update, failed start, rollback, tamper checks, brightness recovery and removal")
+    print("OK  isolated install, OFF on launch and update, failed start, rollback, tamper checks, brightness recovery and removal")
 
 
 if __name__ == "__main__":

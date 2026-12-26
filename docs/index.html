@@ -155,7 +155,7 @@ benihime</a>
 <div>
 <div class="eyebrow">MACBOOK AIR &nbsp; / &nbsp; macOS 14+</div>
 <h1>蓋を閉じても、<br>作業を続ける。</h1>
-<p>蓋を閉じると、内蔵画面だけを消灯。<wbr>ブラウザの遠隔操作に使う仮想画面は、そのまま維持します。</p>
+<p>「紅」か Caps Lock で ON にすると、今の表示サイズで仮想画面を作ります。<wbr>蓋を閉じると内蔵画面だけを消灯します。</p>
 <div class="actions"><a class="button primary" href="#install">MacBook に導入する <span>↓</span></a><a class="button" href="#test">動作テスト <span>→</span></a></div>
 </div>
 <svg class="illustration" viewBox="0 0 520 360" role="img" aria-label="閉じた MacBook の上に仮想ブラウザが浮かぶイラスト">
@@ -200,13 +200,13 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.5.1-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.6.0-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
 <p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。「！」が出たら<a href="#warning">警告の対処手順</a>を確認します。</p></div>
 <div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。<a href="#caps-lock">短押しの場合は入力監視も確認</a>します。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
 </div>
-<p>初回はスリープ防止・仮想画面・自動 OFF が有効です。閉じる前に「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認してください。</p>
+<p><strong>スリープ防止は毎回 OFF で起動します。</strong> ログイン時も更新後も、使うときに「紅」か Caps Lock で ON にします。閉じる前に「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認してください。</p>
 <details class="details" id="warning"><summary>「紅」に「！」が出たとき</summary>
 <p>「紅」→<strong>「警告の原因と対処…」</strong>を開きます。複数あるときは上から対処します。「状態を再確認」を押すと、解消した項目が一覧から消えます。</p>
 <h3>アクセシビリティの許可を求められたら</h3>
@@ -219,14 +219,17 @@ benihime</a>
 </details>
 <details class="details" id="caps-lock"><summary>Caps Lock が反応しないとき・ランプと小文字入力を試す</summary>
 <p>「紅」で「Caps Lock を紅姫専用にする」にチェックを付けます。アクセシビリティの警告が残っていたら、先に<a href="#warning">「！」の対処手順</a>を確認します。</p>
+<h3>入力監視を許可しても「長押しのみ」と出るとき</h3>
+<p>「紅」→<strong>「短押しの接続を確認…」</strong>を開きます。「内蔵キーボード未検出」なら蓋を開けたまま、「キーボードが使用中」ならキー変更アプリを一時停止してから「状態を再確認」を押します。ほかの表示では、画面の案内に沿って確認してください。</p>
+<p>「短押しの準備ができました」と出たら画面を閉じて一度押します。接続できるまでは長押しや「紅」から切り替えられます。</p>
 <h3>「入力監視」に benihime がないとき</h3>
 <ol>
 <li><div><strong>「紅」→「短押しを有効にする…」→「入力監視設定を開く」</strong><p>「プライバシーとセキュリティ」→<a href="https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac" target="_blank" rel="noopener noreferrer">「入力監視」</a>で英字の <strong>benihime</strong> をオンにします。短押しが不要なら、入力監視を許可せずに 1 秒ほど長押しします。</p></div></li>
-<li><div><strong>一覧にない場合は「＋」で追加する</strong><p>下のパスをコピーして「入力監視」の一覧下の「＋」を押します。認証を求められたら Mac で認証します。ファイルを選ぶ画面で ⇧⌘G を押し、⌘V で貼り付けて Return を押します。benihime を選び「開く」または「追加」を押します。</p></div></li>
-<li><div><strong>「短押しで切替」を確認する</strong><p>「終了して再度開く」が出たら選びます。1.5.1 は設定を開いた後、最長 1 分間、許可の反映を自動で確認します。時間がたったら「紅」を開き直します。</p></div></li>
+<li><div><strong>一覧にない場合は Finder からドラッグする</strong><p>「Finder で紅姫を表示」を押し、選択された benihime を「入力監視」の一覧にドラッグします。「＋」がある場合は、下のパスをコピーし、ファイル選択画面で ⇧⌘G → ⌘V → Return の順に押して追加することもできます。</p></div></li>
+<li><div><strong>「短押しで切替」を確認する</strong><p>「終了して再度開く」が出たら選びます。設定を開いた後、最長 1 分間、許可の反映を自動で確認します。時間がたったら「紅」を開き直します。</p></div></li>
 </ol>
 <div class="codebox"><pre>~/Applications/benihime.app</pre><button class="copy">コピー</button></div>
-<p class="small">紅姫は自分のホームの「アプリケーション」にあります。1.5.1 の短押し設定で「Finder で紅姫を表示」を選ぶか、Finder で ⇧⌘H を押し、中央にある「アプリケーション」を開きます。</p>
+<p class="small">紅姫は自分のホームの「アプリケーション」にあります。Finder で ⇧⌘H を押して、中央にある「アプリケーション」を開きます。</p>
 <h3>入力言語だけが切り替わるとき</h3>
 <p><a href="https://support.apple.com/ja-jp/guide/mac-help/mchl84525d76/mac" target="_blank" rel="noopener noreferrer">「キーボード」→「テキスト入力」→「編集」</a>で「Caps Lock キーで〜と切り替える」をオフにします。言語が変わっただけでは紅姫の ON／OFF は切り替わりません。</p>
 <h3>内蔵キーの反応を確認する</h3>
@@ -242,7 +245,7 @@ benihime</a>
 </details>
 <details class="details" id="updates"><summary>「紅」からアップデートする</summary>
 <p><strong>「紅」→「アップデートを確認…」</strong>を選びます。1.5.0 からは GitHub のログイン、トークン、接続設定が不要です。新版があれば紅姫がダウンロードして署名を確認します。ブラウザを開く必要はありません。</p>
-<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。仮想画面は一度止まり、設定は引き継がれます。更新後に「！」が出たら<a href="#warning">警告の対処手順</a>を確認してください。</p>
+<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。<strong>更新後はスリープ防止が OFF で起動します。</strong> 専用キー、仮想画面の利用、自動 OFF の設定は残ります。更新後に「！」が出たら<a href="#warning">警告の対処手順</a>を確認してください。</p>
 <h3>旧版で接続設定を求められたら</h3>
 <p>1.3.0〜1.4.0 では、設定画面を閉じ、受け取った <code>.benihimeupdate</code> を一度開きます。Option を押しながら「紅」→「更新ファイルを開く…」でも選べます。1.2.1 以前からの更新には初回用のパッケージを使います。</p>
 <p class="small">1.4.0 で保存したトークンは今後の更新に使いません。必要なら、Option を押しながら「紅」→「旧版の更新用トークンを削除…」でこの Mac から削除できます。GitHub 側のトークンは失効しません。</p>
@@ -267,7 +270,7 @@ benihime</a>
 </div>
 <div class="section">
 <h2>使う前に</h2>
-<details class="details"><summary>スカイダイブで画面を操作する</summary><p>省電力のため仮想画面は 1280 × 800 の等倍、30 Hz を要求します。作成できない場合は同じ解像度で 60 Hz を試します。実際のモードはメニューで確認できます。画面を切り替えた後にウインドウの位置を確認し、操作が終わったら OFF にしてください。</p></details>
+<details class="details"><summary>スカイダイブで画面を操作する</summary><p>蓋を開けたまま ON にします。今の内蔵画面の表示サイズと倍率で仮想画面を作ります。30 Hz を優先し、作成できない場合は同じサイズと倍率で 60 Hz を試します。メニューの「ミラーリング中」と、文字の大きさやウインドウの位置を確認します。操作が終わったら OFF にします。</p><p>「仮想画面のサイズが一致しません」と出た場合、ミラーリングは中止されます。蓋を開けて「紅」→「状態を再確認」を押してください。</p></details>
 <details class="details"><summary>内蔵画面の消灯と復旧</summary><p>仮想画面の描画を確認した後、macOS が内蔵画面を休止していればそのままにします。表示が続いている場合は内蔵画面を一時的に無効化します。無効化できない場合や外部モニターがある場合は内蔵画面の輝度を 0 にします。輝度 0 はパネルの電源断を保証しません。</p><p>蓋を開けると内蔵画面を戻し、輝度を変更した場合は元の値に戻します。OFF や終了時にも復旧します。確認できない場合はメニューに警告が出ます。</p></details>
 <details class="details"><summary>AI エージェントとブラウザを使う</summary><p>MacBook にログインし、テザリングや遠隔接続を確かめ、操作するブラウザを手前に出します。初回は外部モニターを外し、メニューの「蓋を閉じるテストを開始…」で動作を確認してください。画面ロック、FileVault、ネットワークの切断、OS の保護機能は制御しません。閉じただけではロックされない場合もあるので、端末は手元で管理してください。</p></details>
 <details class="details"><summary>導入されるものと権限</summary><p>ユーザーの Applications にアプリ、Library/LaunchAgents に自動起動設定を置きます。管理者認証で <code>/Library/PrivilegedHelperTools/benihime-pmset</code> と <code>/etc/sudoers.d/benihime</code> を導入します。パスワードなしで許可するのは導入したユーザーによる、このヘルパーの <code>on</code> と <code>off</code> だけです。専用キーのために Caps Lock の修飾状態を扱います。画面収録や、入力した文字の記録・送信はしません。</p></details>
@@ -316,7 +319,7 @@ benihime</a>
 defaults write com.github.yama36.benihime Awake -bool false
 sudo pmset -a disablesleep 0
 pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
-<p class="small">すでに停止している場合、最初の行でサービスが見つからないと表示されることがあります。次回ログイン時の希望状態は OFF になります。</p>
+<p class="small">すでに停止している場合、最初の行でサービスが見つからないと表示されることがあります。次回ログイン時もスリープ防止は OFF で始まります。</p>
 </div>
 <div class="section">
 <h2>アンインストールする</h2>
@@ -334,7 +337,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.5.1 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.6.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {

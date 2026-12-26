@@ -2,17 +2,34 @@ import BenihimeDisplay
 import CoreGraphics
 import Foundation
 
-enum VirtualDisplaySpec {
-    // A small 1x surface avoids a full Retina framebuffer. Try the
-    // same raster at 60 Hz only if the driver rejects 30 Hz.
-    static func make<Screen>(_ create: (UInt32, UInt32, Double) -> Screen?) -> Screen? {
-        create(1280, 800, 30) ?? create(1280, 800, 60)
+/// Logical dimensions determine window and text sizes. The backing raster
+/// can be twice as wide and tall, including on a scaled Retina desktop.
+struct VirtualDisplaySpec: Equatable {
+    let width: UInt32
+    let height: UInt32
+    let scale: UInt32
+
+    init?(width: Int, height: Int, pixelWidth: Int, pixelHeight: Int) {
+        guard (1...4096).contains(width), (1...4096).contains(height) else { return nil }
+        if pixelWidth == width && pixelHeight == height { scale = 1 }
+        else if pixelWidth == width * 2 && pixelHeight == height * 2 { scale = 2 }
+        else { return nil }
+        self.width = UInt32(width)
+        self.height = UInt32(height)
+    }
+
+    func matches(_ size: CGSize) -> Bool {
+        size.width == CGFloat(width) && size.height == CGFloat(height)
+    }
+
+    func make<Screen>(_ create: (UInt32, UInt32, UInt32, Double) -> Screen?) -> Screen? {
+        create(width, height, scale, 30) ?? create(width, height, scale, 60)
     }
 }
 
 public enum DisplayState: Equatable {
     case off, preparing, mirrored, standalone, extended
-    case unsupported, unavailable, notDrawing, mirrorFailed, assertionFailed, releaseFailed
+    case unsupported, unavailable, notDrawing, sizeMismatch, mirrorFailed, assertionFailed, releaseFailed
 
     public var ready: Bool {
         self == .mirrored || self == .standalone
@@ -32,6 +49,7 @@ public enum DisplayState: Equatable {
         case .unsupported: return "仮想画面の API が利用できません"
         case .unavailable: return "仮想画面を接続できません"
         case .notDrawing: return "仮想画面の描画を確認できません"
+        case .sizeMismatch: return "仮想画面のサイズが一致しません"
         case .mirrorFailed: return "ミラーリングできません · 画面設定を確認"
         case .assertionFailed: return "画面の消灯を防止できません"
         case .releaseFailed: return "画面の消灯防止を解除できません"
@@ -40,7 +58,7 @@ public enum DisplayState: Equatable {
 }
 
 enum DisplayRoute: Equatable {
-    case disconnected, inactive, standalone, mirrored, extended
+    case disconnected, inactive, standalone, mirrored, extended, sizeMismatch
     case needsMirror(panel: CGDirectDisplayID)
 }
 
@@ -48,7 +66,8 @@ protocol DisplayDriver: AnyObject {
     var available: Bool { get }
     var connected: Bool { get }
     var virtualID: CGDirectDisplayID? { get }
-    func connect() -> Bool
+    func currentPanelMode() -> VirtualDisplaySpec?
+    func connect(matching mode: VirtualDisplaySpec) -> Bool
     func route() -> DisplayRoute
     func mirror(panel: CGDirectDisplayID) -> Bool
     func disconnect()
@@ -57,11 +76,11 @@ protocol DisplayDriver: AnyObject {
 /// All operations run on the main thread. ARC keeps the private display alive
 /// only until OFF or termination. Never change an unrelated mirror set.
 final class MacDisplayDriver: DisplayDriver {
-    private var screen: BHVirtualScreen?
+    private var screen: (display: BHVirtualScreen, mode: VirtualDisplaySpec)?
     var available: Bool { BHVirtualScreen.available }
     var connected: Bool { screen != nil }
 
-    var virtualID: CGDirectDisplayID? { screen?.displayID }
+    var virtualID: CGDirectDisplayID? { screen?.display.displayID }
 
     static func isDrawing(_ id: CGDirectDisplayID) -> Bool {
         CGDisplayIsOnline(id) != 0 && CGDisplayIsActive(id) != 0 &&
@@ -76,25 +95,43 @@ final class MacDisplayDriver: DisplayDriver {
         return Array(ids.prefix(Int(count)))
     }
 
-    func connect() -> Bool {
-        guard screen == nil else { return true }
-        screen = VirtualDisplaySpec.make { BHVirtualScreen(width: $0, height: $1, refreshRate: $2) }
-        return connected
+    func currentPanelMode() -> VirtualDisplaySpec? {
+        guard let panels = Self.onlineDisplays()?.filter({ CGDisplayIsBuiltin($0) != 0 }),
+              panels.count == 1, let panel = panels.first,
+              let mode = CGDisplayCopyDisplayMode(panel),
+              let spec = VirtualDisplaySpec(width: mode.width, height: mode.height,
+                                            pixelWidth: mode.pixelWidth, pixelHeight: mode.pixelHeight),
+              spec.matches(CGDisplayBounds(panel).size) else { return nil }
+        return spec
+    }
+
+    func connect(matching mode: VirtualDisplaySpec) -> Bool {
+        if let screen { return screen.mode == mode }
+        guard let display = mode.make({
+            BHVirtualScreen(width: $0, height: $1, scale: $2, refreshRate: $3)
+        }) else { return false }
+        screen = (display, mode)
+        return true
     }
 
     func route() -> DisplayRoute {
-        guard let id = screen?.displayID, let ids = Self.onlineDisplays(),
+        guard let screen, let id = virtualID, let ids = Self.onlineDisplays(),
               ids.contains(id), CGDisplayIsOnline(id) != 0 else { return .disconnected }
         guard Self.isDrawing(id) else { return .inactive }
+        guard screen.mode.matches(CGDisplayBounds(id).size) else { return .sizeMismatch }
 
         let others = ids.filter { $0 != id }
         if others.isEmpty { return .standalone }
         guard others.count == 1, let panel = others.first,
               CGDisplayIsBuiltin(panel) != 0 else { return .extended }
+        let panelActive = CGDisplayIsActive(panel) != 0 && CGDisplayIsAsleep(panel) == 0
+        if panelActive && !screen.mode.matches(CGDisplayBounds(panel).size) {
+            return .sizeMismatch
+        }
         if CGDisplayMirrorsDisplay(panel) == id || CGDisplayMirrorsDisplay(id) == panel {
             return .mirrored
         }
-        if CGDisplayIsActive(panel) == 0 || CGDisplayIsAsleep(panel) != 0 { return .standalone }
+        if !panelActive { return .standalone }
         guard CGDisplayIsInMirrorSet(panel) == 0, CGDisplayIsInMirrorSet(id) == 0 else {
             return .extended
         }
@@ -104,7 +141,7 @@ final class MacDisplayDriver: DisplayDriver {
     func mirror(panel: CGDirectDisplayID) -> Bool {
         // Check the topology again in case the user connected an external
         // monitor between inspection and the configuration transaction.
-        guard let id = screen?.displayID, route() == .needsMirror(panel: panel) else { return false }
+        guard let id = virtualID, route() == .needsMirror(panel: panel) else { return false }
         var transaction: CGDisplayConfigRef?
         guard CGBeginDisplayConfiguration(&transaction) == .success, let transaction else { return false }
         guard CGConfigureDisplayMirrorOfDisplay(transaction, panel, id) == .success else {
@@ -125,12 +162,14 @@ public final class DisplaySession {
     public var virtualMode: String? {
         guard let id = driver.virtualID, let mode = CGDisplayCopyDisplayMode(id) else { return nil }
         let rate = mode.refreshRate > 0 && mode.refreshRate < 1000 ? " · \(Int(mode.refreshRate.rounded())) Hz" : ""
-        return "\(mode.pixelWidth) × \(mode.pixelHeight)\(rate)"
+        return "\(mode.width) × \(mode.height)\(rate)"
     }
     public private(set) var panelState: PanelState = .normal
     private let panel: PanelSession?
     private let driver: DisplayDriver
     private let assertion: DisplayAwakeAssertion
+    private var requestedMode: VirtualDisplaySpec?
+    private var modeSettlesAt: TimeInterval = 0
     private var missingSince: TimeInterval?
     private var reconnectAt: TimeInterval = 0
     private var mirrorAttempt: TimeInterval?
@@ -165,6 +204,13 @@ public final class DisplaySession {
                 panel?.restore(open: false, endCycle: false, now: now)
             }
         }
+        // A mismatch must not change the MacBook's resolution or repeatedly
+        // attach a second desktop. Keep the last drawing output until reopen.
+        if state == .sizeMismatch && lidClosed == false && (panel?.state ?? .normal) == .normal &&
+            (!driver.connected || driver.currentPanelMode() != nil) {
+            if driver.connected { driver.disconnect() }
+            assertion.setActive(false)
+        }
         panelState = panel?.state ?? .normal
         if enabled && lidClosed == nil && panelState == .normal { panelState = .sensorUnknown }
         return state
@@ -177,19 +223,24 @@ public final class DisplaySession {
     ) -> (state: DisplayState, drawingVirtual: CGDirectDisplayID?) {
         guard enabled else {
             if driver.connected { driver.disconnect() }
+            requestedMode = nil
             missingSince = nil
             reconnectAt = 0
             mirrorAttempt = nil
             return (assertion.setActive(false) ? .off : .releaseFailed, nil)
         }
+        if state == .sizeMismatch { return (.sizeMismatch, nil) }
         guard assertion.setActive(true) else { return (.assertionFailed, nil) }
         guard driver.available else { return (.unsupported, nil) }
         if !driver.connected {
             guard now >= reconnectAt else { return (.unavailable, nil) }
-            guard driver.connect() else {
+            // Retain the original size for a reconnect with the lid shut.
+            if requestedMode == nil { requestedMode = driver.currentPanelMode() }
+            guard let requestedMode, driver.connect(matching: requestedMode) else {
                 reconnectAt = now + 30
                 return (.unavailable, nil)
             }
+            modeSettlesAt = now + 2
             mirrorAttempt = nil
             missingSince = nil
         }
@@ -205,6 +256,10 @@ public final class DisplaySession {
             reconnectAt = now + 10
             return (.unavailable, nil)
         case .inactive: return (.notDrawing, nil)
+        case .sizeMismatch:
+            // Allow the requested mode to settle without mirroring a
+            // transient WindowServer default, even for a single frame.
+            return (now < modeSettlesAt ? .preparing : .sizeMismatch, nil)
         case .mirrored, .standalone:
             mirrorAttempt = nil
             return (route == .mirrored ? .mirrored : .standalone, driver.virtualID)

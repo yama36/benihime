@@ -17,7 +17,7 @@ struct ShortPressSetup: View {
         switch input {
         case .active: return "短押しの準備ができました"
         case .permissionRequired: return "入力監視の許可を待っています"
-        case .unavailable: return "内蔵キーボードを確認できません"
+        case .unavailable(let issue): return issue.description
         case .inactive: return "専用キーは停止中です"
         }
     }
@@ -28,8 +28,8 @@ struct ShortPressSetup: View {
             return "この画面を閉じて Caps Lock を一度押し、ランプと「紅」の ON／OFF を確認してください。"
         case .permissionRequired:
             return "「プライバシーとセキュリティ」→「入力監視」で benihime をオンにします。紅姫は内蔵の Caps Lock だけを検知し、入力した文字を記録・送信しません。"
-        case .unavailable:
-            return "入力監視は許可されています。キーの割り当てを変更するアプリを確認し、蓋を開けたまま再確認してください。"
+        case .unavailable(let issue):
+            return "入力監視は許可されています。" + issue.advice
         case .inactive:
             return "蓋を開け、「紅」の専用キーのチェックと、アクセシビリティの許可を確認してください。"
         }
@@ -45,7 +45,7 @@ struct ShortPressSetup: View {
                     .buttonStyle(.borderedProminent)
                 VStack(alignment: .leading, spacing: 8) {
                     Text("一覧に benihime がないとき").font(.headline)
-                    Text("パスをコピーして「入力監視」の一覧左下の「＋」を押します。ファイル選択画面で ⇧⌘G → ⌘V → Return の順に押し、「開く」または「追加」を選びます。")
+                    Text("「Finder で紅姫を表示」を押し、benihime を「入力監視」の一覧にドラッグします。「＋」から追加する場合は下のパスをコピーし、ファイル選択画面で ⇧⌘G → ⌘V → Return の順に押します。")
                         .fixedSize(horizontal: false, vertical: true)
                     Text((app.path as NSString).abbreviatingWithTildeInPath)
                         .font(.system(.callout, design: .monospaced)).textSelection(.enabled)

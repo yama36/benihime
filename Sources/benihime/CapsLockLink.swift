@@ -148,7 +148,8 @@ final class CapsLockLink {
     var inputDescription: String? {
         switch inputState {
         case .active: return "Caps Lock　短押しで切替"
-        case .permissionRequired, .unavailable: return "Caps Lock　少し長めに押して切替"
+        case .permissionRequired: return "Caps Lock　長押しのみ · 入力監視が未許可"
+        case .unavailable(let issue): return "Caps Lock　長押しのみ · " + issue.description
         case .inactive: return nil
         }
     }

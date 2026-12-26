@@ -10,7 +10,8 @@ FOUNDATION_EXPORT BOOL BHIsLidMessage(uint32_t message);
 @interface BHVirtualScreen : NSObject
 @property(class, nonatomic, readonly) BOOL available;
 @property(nonatomic, readonly) CGDirectDisplayID displayID;
-- (nullable instancetype)initWithWidth:(unsigned int)width height:(unsigned int)height refreshRate:(double)rate;
+- (nullable instancetype)initWithWidth:(unsigned int)width height:(unsigned int)height
+                                 scale:(unsigned int)scale refreshRate:(double)rate;
 - (instancetype)init NS_UNAVAILABLE;
 @end
 

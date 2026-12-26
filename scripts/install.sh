@@ -72,7 +72,7 @@ make_agent "$stage/agent.plist"
 print -r -- "導入先  $app" " / $agent"
 print -r -- "許可する操作  /private/etc/sudoers.d/benihime"
 /bin/cat "$stage/sudoers"
-print -r -- "初回はスリープ防止・省電力の仮想画面・自動 OFF が ON になります。"
+print -r -- "スリープ防止は毎回 OFF で起動します。使うときに「紅」または Caps Lock で ON にしてください。"
 print -r -- "通気のよい机の上で使い、カバンに入れる前に Air をスリープさせてください。"
 if (( ! packaged )); then /usr/bin/sudo -v; fi
 stop_and_restore
@@ -91,10 +91,10 @@ agent_replaced=1
 /bin/launchctl bootstrap "$domain" "$agent" || fail "LaunchAgent を起動できませんでした。"
 for attempt in {1..30}; do
     /bin/sleep 0.5
-    # A thermal or battery stop during launch must not trigger a rollback.
-    desired="$(/usr/bin/defaults read "$label" Awake 2>/dev/null || print 1)"
+    # Wait for the new process to clear any request left by an older version.
+    desired="$(/usr/bin/defaults read "$label" Awake 2>/dev/null || true)"
     if /bin/launchctl print "$domain/$label" | /usr/bin/grep -E '^[[:space:]]*state = running' >/dev/null &&
-       [[ "$(sleep_disabled)" == "$desired" ]]; then
+       [[ "$desired" == 0 && "$(sleep_disabled)" == 0 ]]; then
         success=1
         break
     fi

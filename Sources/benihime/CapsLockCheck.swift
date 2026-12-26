@@ -91,6 +91,11 @@ final class CapsLockCheck: ObservableObject {
     }
 
     var advice: String {
+        if input.issue != nil {
+            let hint = signals.contains(.sourceChanged) || hints.remapped || hints.karabinerKeyboard
+                ? "\n" + keyAdvice : ""
+            return "入力監視は許可済みです。「短押しの接続を確認…」で再試行できます。" + hint
+        }
         guard input == .permissionRequired else { return keyAdvice }
         let access = "短押しには「入力監視」で benihime をオンにします。許可しない場合は 1 秒ほど押してください。"
         return keyAdvice.isEmpty ? access : keyAdvice + "\n" + access
@@ -125,6 +130,7 @@ final class CapsLockCheck: ObservableObject {
         alert.addButton(withTitle: "閉じる")
         alert.addButton(withTitle: "キーボード設定を開く…")
         if input == .permissionRequired { alert.addButton(withTitle: "短押しを有効にする…") }
+        if input.issue != nil { alert.addButton(withTitle: "短押しの接続を確認…") }
         let view = NSHostingView(rootView: CapsLockCheckView(check: self))
         view.setFrameSize(view.fittingSize)
         alert.accessoryView = view
@@ -146,7 +152,7 @@ final class CapsLockCheck: ObservableObject {
         center.removeObserver(observer)
         link.onTestSignal = nil
         if result == .alertSecondButtonReturn { KeyboardSettingsPane.keyboard.open() }
-        if result == .alertThirdButtonReturn && input == .permissionRequired { enableShortPress() }
+        if result == .alertThirdButtonReturn { enableShortPress() }
     }
 }
 
@@ -158,7 +164,7 @@ struct CapsLockCheckView: View {
             VStack(spacing: 8) {
                 row("内蔵キーの押下", detected: check.signals.contains(.physical),
                     waiting: check.input == .active ? "待機中" :
-                        (check.input == .permissionRequired ? "入力監視が未許可" : "直接検知できません"))
+                        (check.input == .permissionRequired ? "入力監視が未許可" : check.input.issue?.description ?? "停止中"))
                 Divider()
                 row("macOS の Caps Lock 通知", detected: check.signals.contains(.modifier))
                 row("大文字固定の変化", detected: check.signals.contains(.latch))
@@ -169,7 +175,7 @@ struct CapsLockCheckView: View {
             Text(check.advice)
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-                .frame(height: check.input == .permissionRequired ? 108 : 78, alignment: .topLeading)
+                .frame(height: check.input == .active ? 78 : 108, alignment: .topLeading)
         }
         .frame(width: 340, alignment: .leading)
     }

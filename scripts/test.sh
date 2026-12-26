@@ -18,6 +18,9 @@ print "OK  helper command allowlist and Objective-C bridge"
 /usr/bin/ditto dist/benihime.app "$tmp/benihime.app"
 /usr/bin/codesign --verify --strict --deep "$tmp/benihime.app"
 /usr/bin/codesign --verify --strict dist/benihime-pmset
+if LC_ALL=C /usr/bin/grep -aFq "$PWD/.build/" "$tmp/benihime.app/Contents/MacOS/benihime" dist/benihime-pmset; then
+    print -ru2 "Local build paths in distribution binaries"; exit 1
+fi
 /usr/bin/cmp docs/index.html "$tmp/benihime.app/Contents/Resources/index.html"
 /usr/bin/cmp LICENSE "$tmp/benihime.app/Contents/Resources/LICENSE"
 /usr/bin/cmp resources/UpdatePublicKey "$tmp/benihime.app/Contents/Resources/UpdatePublicKey"

@@ -15,7 +15,7 @@ struct WarningTests {
     @Test func everyPowerDisplayAndPanelFaultHasInstructions() {
         let states: [PowerState] = [.checking, .on, .off, .unknown, .external, .failed(enabling: true), .failed(enabling: false)]
         let screens: [DisplayState] = [.off, .preparing, .mirrored, .standalone, .extended, .unsupported,
-                                       .unavailable, .notDrawing, .mirrorFailed, .assertionFailed, .releaseFailed]
+                                       .unavailable, .notDrawing, .sizeMismatch, .mirrorFailed, .assertionFailed, .releaseFailed]
         let panels: [PanelState] = [.normal, .systemOff, .disabled, .brightnessZero, .switching,
                                    .unverified, .restoreFailed, .sensorUnknown]
         for power in states {
@@ -30,6 +30,7 @@ struct WarningTests {
         #expect(active(.external).first?.instruction.contains("ほかの") == true)
         #expect(active(.failed(enabling: false)).first?.action == .recovery)
         #expect(active(display: .extended).first?.instruction.contains("外部モニター") == true)
+        #expect(active(display: .sizeMismatch).first?.instruction.contains("表示サイズ") == true)
     }
 
     @Test func keyboardWarningsAreSpecificAndDoNotRequestOptionalMonitoring() throws {

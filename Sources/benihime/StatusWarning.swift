@@ -80,6 +80,9 @@ struct StatusWarning: Equatable, Identifiable {
     private static func displayWarning(_ state: DisplayState) -> Self? {
         switch state {
         case .off, .preparing, .mirrored, .standalone: return nil
+        case .sizeMismatch:
+            return Self(.display, state.description,
+                "表示サイズを保つため、ミラーリングを中止しました。蓋を開けて「状態を再確認」を押してください。解消するまでは画面を開けて操作してください。")
         case .extended, .mirrorFailed:
             return Self(.display, state == .extended ? "仮想画面が拡張表示になっています" : "ミラーリングできません",
                 "外部モニターやほかの仮想画面を外し、フルスクリーンを解除して「状態を再確認」を押します。外部モニターを使い続ける場合は「仮想画面を維持し、閉じたら内蔵画面を消す」をオフにできます。")
