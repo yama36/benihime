@@ -5,38 +5,19 @@ import UniformTypeIdentifiers
 
 enum UpdateScreen {
     case working(UpdatePhase)
-    case current(ReleaseVersion, registered: Bool)
+    case current(ReleaseVersion)
     case ready(VerifiedUpdate)
-    case connection(String?, saved: Bool)
     case failure(String)
     case opening
 
-    static func result(_ result: UpdateResult, installed: ReleaseVersion, registering: Bool) -> Self {
+    static func result(_ result: UpdateResult, installed: ReleaseVersion) -> Self {
         switch result {
         case let .current(version):
-            return .current(version, registered: registering)
+            return .current(version)
         case let .downloaded(update):
-            guard update.version > installed else { return .current(update.version, registered: registering) }
+            guard update.version > installed else { return .current(update.version) }
             return .ready(update)
         }
-    }
-}
-
-/// This menu bar app has no Edit menu. Forward the two shortcuts needed
-/// for a long token to the focused system editor, without reading the
-/// pasteboard ourselves or intercepting keystrokes in other apps.
-final class UpdateWindow: NSWindow {
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if event.type == .keyDown,
-           event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
-           let editor = firstResponder as? NSTextView, editor.isFieldEditor, editor.isEditable {
-            switch event.charactersIgnoringModifiers?.lowercased() {
-            case "v": editor.paste(nil); return true
-            case "a": editor.selectAll(nil); return true
-            default: break
-            }
-        }
-        return super.performKeyEquivalent(with: event)
     }
 }
 
@@ -49,7 +30,6 @@ final class AppUpdater: NSObject, NSWindowDelegate, ObservableObject {
     }
     private var window: NSWindow?
     private var task: Task<Void, Never>? { didSet { onChange?() } }
-    private let access = UpdateAccess()
     private let installed = (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
         .flatMap(ReleaseVersion.init)
     var checking: Bool {
@@ -72,7 +52,7 @@ final class AppUpdater: NSObject, NSWindowDelegate, ObservableObject {
         self.screen = screen
         guard !reveal() else { return }
         let host = NSHostingController(rootView: UpdateView(updater: self))
-        let panel = UpdateWindow(contentViewController: host)
+        let panel = NSWindow(contentViewController: host)
         panel.title = "紅姫のアップデート"
         panel.styleMask = [.titled, .closable]
         panel.isReleasedWhenClosed = false
@@ -92,11 +72,11 @@ final class AppUpdater: NSObject, NSWindowDelegate, ObservableObject {
         screen = .working(.checking)
     }
 
-    func check(file: URL? = nil, registering token: UpdateToken? = nil) {
+    func check(file: URL? = nil) {
         guard !checking else { reveal(); return }
         guard let installed else { show(.failure(UpdateError.version.localizedDescription)); return }
         show(.working(file == nil ? .checking : .verifying))
-        task = Task { [weak self, access] in
+        task = Task { [weak self] in
             defer { if !Task.isCancelled { self?.task = nil } }
             do {
                 let result: UpdateResult
@@ -106,54 +86,22 @@ final class AppUpdater: NSObject, NSWindowDelegate, ObservableObject {
                     }.value
                     result = .downloaded(verified)
                 } else {
-                    result = try await access.check(installed: installed, registering: token) { [weak self] phase in
+                    result = try await UpdateSource.check(installed: installed) { [weak self] phase in
                         await self?.progress(phase)
                     }
                 }
                 try Task.checkCancellation()
-                self?.screen = .result(result, installed: installed, registering: token != nil)
+                self?.screen = .result(result, installed: installed)
             } catch {
                 guard !Task.isCancelled else { return }
                 let error = error as? UpdateError ?? .network
-                switch error {
-                case .github, .credentials:
-                    let saved = await access.hasToken()
-                    if !Task.isCancelled { self?.screen = .connection(error.localizedDescription, saved: saved) }
-                default: self?.screen = .failure(error.localizedDescription)
-                }
+                self?.screen = .failure(error.localizedDescription)
             }
         }
     }
 
     private func progress(_ phase: UpdatePhase) {
         if !Task.isCancelled { screen = .working(phase) }
-    }
-
-    func configure() {
-        guard !checking else { reveal(); return }
-        show(.connection(nil, saved: false))
-        task = Task { [weak self, access] in
-            let saved = await access.hasToken()
-            guard !Task.isCancelled else { return }
-            self?.screen = .connection(nil, saved: saved)
-            self?.task = nil
-        }
-    }
-
-    func forgetToken() {
-        guard !checking else { return }
-        let dialog = NSAlert()
-        dialog.messageText = "保存したトークンを削除しますか？"
-        dialog.informativeText = "この Mac の紅姫専用の接続情報を削除します。GitHub 側のトークンは失効しません。次回はログイン済みの GitHub CLI を使います。"
-        dialog.addButton(withTitle: "削除")
-        dialog.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
-        guard dialog.runModal() == .alertFirstButtonReturn else { return }
-        do {
-            try access.remove()
-            screen = .connection("この Mac からトークンを削除しました。次回は GitHub CLI のログインを使います。", saved: false)
-        } catch {
-            screen = .failure(UpdateError.keychain.localizedDescription)
-        }
     }
 
     func chooseFile() {

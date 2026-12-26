@@ -6,7 +6,7 @@ let options = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") 
 if options == ["--forget-update-access"] {
     guard getuid() != 0, geteuid() == getuid() else { exit(1) }
     do {
-        try UpdateAccess().remove()
+        try LegacyUpdateAccess.remove()
         exit(0)
     } catch {
         fputs(UpdateError.keychain.localizedDescription + "\n", stderr)
@@ -19,7 +19,7 @@ if options == ["--forget-update-access"] {
 if options == ["--check-update"] {
     Task.detached {
         do {
-            guard case let .downloaded(update) = try await UpdateAccess().check(installed: nil)
+            guard case let .downloaded(update) = try await UpdateSource.check(installed: nil)
             else { throw UpdateError.release }
             print("Verified benihime \(update.version) (\(update.package.count) bytes)")
             exit(0)
@@ -65,7 +65,7 @@ if !options.isEmpty && !restoring {
     --restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。
     --check-update  最新の更新ファイルを取得して検証します。
     --verify-update FILE  ローカルの更新ファイルを検証します。
-    --forget-update-access  この Mac に保存した紅姫の更新用トークンを削除します。
+    --forget-update-access  この Mac に保存した旧版の更新用トークンを削除します。
     """)
     exit(options == ["--help"] || options == ["-h"] ? 0 : 64)
 }

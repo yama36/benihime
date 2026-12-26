@@ -23,14 +23,13 @@ public struct ReleaseVersion: Comparable, CustomStringConvertible, Sendable {
 }
 
 public enum UpdateError: LocalizedError {
-    case github, key, file, signature, product, version, installer
-    case credentials, keychain, network, limit, release
+    case key, file, signature, product, version, installer
+    case unavailable, keychain, network, limit, release
 
     public var errorDescription: String? {
         switch self {
-        case .github: return "GitHub CLI で非公開の配布先に接続できません。通信環境を確認するか、紅姫に読み取り用トークンを登録してください。"
-        case .credentials: return "GitHub の認証を確認してください。yama36/benihime の Contents を読み取れる有効なトークンが必要です。"
-        case .keychain: return "この Mac のキーチェーンにアクセスできませんでした。ロックを解除し、紅姫のアクセスを許可してから再試行してください。"
+        case .unavailable: return "GitHub の公開リリースを取得できませんでした。時間をおいて再確認してください。ログインやトークンの登録は不要です。"
+        case .keychain: return "旧版の更新用トークンを削除できませんでした。キーチェーンのロックを解除して再度お試しください。"
         case .network: return "配布先に接続できません。ネットワークを確認してもう一度お試しください。"
         case .limit: return "GitHub の利用制限に達しました。時間をおいて再試行してください。"
         case .release: return "配布情報と更新ファイルが一致しません。インストールを中止しました。"
@@ -104,60 +103,5 @@ public struct VerifiedUpdate: Sendable {
         try package.write(to: destination, options: .withoutOverwriting)
         guard (try Data(contentsOf: destination)) == package else { throw UpdateError.installer }
         return destination
-    }
-}
-
-/// Run gh with its existing login. No secrets in arguments, environment,
-/// shell commands or captured diagnostics. Use the exact same API as HTTPS.
-struct UpdateCLI: UpdateTransport {
-    func fetch(_ endpoint: UpdateEndpoint) async throws -> Data {
-        let manager = FileManager.default
-        let local = manager.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/gh").path
-        guard let gh = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", local]
-            .first(where: manager.isExecutableFile(atPath:)) else { throw UpdateError.github }
-        let folder = manager.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
-        try manager.createDirectory(at: folder, withIntermediateDirectories: false,
-                                    attributes: [.posixPermissions: 0o700])
-        defer { try? manager.removeItem(at: folder) }
-        let file = folder.appendingPathComponent("response")
-        guard manager.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]),
-              let output = try? FileHandle(forWritingTo: file) else { throw UpdateError.file }
-        defer { try? output.close() }
-        let process = Process()
-        process.currentDirectoryURL = folder
-        process.executableURL = URL(fileURLWithPath: gh)
-        process.arguments = ["api", "--hostname", "github.com", "--method", "GET", endpoint.path,
-                             "-H", "Accept: " + endpoint.accept, "-H", "X-GitHub-Api-Version: " + UpdateEndpoint.apiVersion]
-        process.environment = [
-            "HOME": manager.homeDirectoryForCurrentUser.path,
-            "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
-            "GH_PROMPT_DISABLED": "1", "GH_NO_UPDATE_NOTIFIER": "1", "GH_NO_EXTENSION_UPDATE_NOTIFIER": "1",
-            "GH_HOST": "github.com", "LANG": "en_US.UTF-8"
-        ]
-        process.standardInput = FileHandle.nullDevice
-        process.standardOutput = output
-        process.standardError = FileHandle.nullDevice
-        do { try process.run() } catch { throw UpdateError.github }
-        let deadline = DispatchTime.now() + 30
-        do {
-            while process.isRunning {
-                guard try output.offset() <= UInt64(endpoint.limit) else { throw UpdateError.file }
-                guard DispatchTime.now() < deadline else { throw UpdateError.network }
-                try await Task.sleep(for: .milliseconds(100))
-            }
-        } catch {
-            if process.isRunning {
-                process.terminate()
-                await Task.detached {
-                    for _ in 0..<20 where process.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
-                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
-                }.value
-            }
-            throw error
-        }
-        try Task.checkCancellation()
-        guard process.terminationStatus == 0 else { throw UpdateError.github }
-        guard try output.offset() <= UInt64(endpoint.limit) else { throw UpdateError.file }
-        return try Data(contentsOf: file)
     }
 }

@@ -9,7 +9,8 @@ private final class ReleaseResponses: URLProtocol, @unchecked Sendable {
 
     override func startLoading() {
         guard let url = request.url, url.host == "api.github.com",
-              request.value(forHTTPHeaderField: "Authorization")?.hasPrefix("Bearer ") == true else {
+              request.value(forHTTPHeaderField: "Authorization") == nil,
+              request.value(forHTTPHeaderField: "Cookie") == nil else {
             client?.urlProtocol(self, didFailWithError: URLError(.badURL))
             return
         }
@@ -32,19 +33,14 @@ private final class ReleaseResponses: URLProtocol, @unchecked Sendable {
 }
 
 struct UpdateHTTPTests {
-    private func transport() throws -> GitHubHTTPS {
-        let token = try #require(UpdateToken("github_pat_" + String(repeating: "f", count: 42)))
-        return GitHubHTTPS(token: token)
-    }
-
     private func configuration() -> URLSessionConfiguration {
         let config = GitHubHTTPS.configuration()
         config.protocolClasses = [ReleaseResponses.self]
         return config
     }
 
-    @Test func requestsAreFixedToThePrivateRepositoryAndHaveNoPersistentCache() throws {
-        let transport = try transport()
+    @Test func metadataAndAssetUseOnlyThePublicRepositoryWithoutCredentials() {
+        let transport = GitHubHTTPS()
         let meta = transport.request(.latest)
         let asset = transport.request(.asset(id: 300, size: 4096))
         #expect(meta.url?.absoluteString == "https://api.github.com/repos/yama36/benihime/releases/latest")
@@ -53,7 +49,9 @@ struct UpdateHTTPTests {
         #expect(asset.value(forHTTPHeaderField: "Accept") == "application/octet-stream")
         for request in [meta, asset] {
             #expect(request.httpMethod == "GET" && request.httpBody == nil)
-            #expect(request.value(forHTTPHeaderField: "Authorization") != nil)
+            #expect(request.value(forHTTPHeaderField: "Authorization") == nil)
+            #expect(request.value(forHTTPHeaderField: "Cookie") == nil)
+            #expect(request.url?.user == nil && request.url?.password == nil && request.url?.query == nil)
             #expect(!request.httpShouldHandleCookies)
         }
         let config = GitHubHTTPS.configuration()
@@ -82,7 +80,9 @@ struct UpdateHTTPTests {
     }
 
     @Test func handlesDownloadWithOrWithoutDeclaredLength() async throws {
-        let client = try transport()
+        let client = GitHubHTTPS()
+        let metadata = try await client.fetch(.latest, configuration: configuration())
+        #expect(metadata == Data("test response".utf8))
         let data = try await client.fetch(.asset(id: 200, size: 13), configuration: configuration())
         #expect(data == Data("test response".utf8))
         await #expect(throws: UpdateError.file) {
@@ -94,9 +94,9 @@ struct UpdateHTTPTests {
     }
 
     @Test func reportsOnlySanitizedFailures() async throws {
-        let client = try transport()
-        let cases: [(Int64, UpdateError)] = [(1, .network), (2, .limit), (301, .release), (401, .credentials),
-                                             (403, .credentials), (404, .credentials), (429, .limit), (503, .network)]
+        let client = GitHubHTTPS()
+        let cases: [(Int64, UpdateError)] = [(1, .network), (2, .limit), (301, .release), (401, .unavailable),
+                                             (403, .unavailable), (404, .unavailable), (429, .limit), (503, .network)]
         for (id, failure) in cases {
             await #expect(throws: failure) {
                 try await client.fetch(.asset(id: id, size: 20), configuration: configuration())

@@ -11,9 +11,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private weak var powerLabel: NSMenuItem?
     private weak var powerAction: NSMenuItem?
+    private var warningWindow: NSWindow?
+    private weak var warningItem: NSMenuItem?
     private let updater = AppUpdater()
     private weak var updateItem: NSMenuItem?
-    private weak var connectionItem: NSMenuItem?
     private let capsLock: CapsLockLink
     private var capsTimer: Timer?
     private var sleeping = false
@@ -37,9 +38,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var test: LidCheck?
     private var requested: Bool { preferences.awake && !quitting }
     private var canUseDisplay: Bool { requested && power == .on && preferences.virtualDisplay }
-    private var issue: Bool {
-        power.needsAttention || display.state.needsAttention || display.panelState.needsAttention ||
-            sleepFailed || capsLock.warning != nil || heat == .serious || heat == .critical
+    private var warnings: [StatusWarning] {
+        StatusWarning.active(heat: heat, sleepFailed: sleepFailed, power: power, panel: display.panelState,
+                             display: display.state, keyboard: capsLock.warning)
+    }
+
+    private var checkingWarnings: Bool {
+        checking || power == .checking || display.state == .preparing || display.panelState == .switching ||
+            pendingSleep != nil || capsLock.status == .verifying
     }
 
     init(preferences: Preferences = Preferences(), capsLock: CapsLockLink? = nil) {
@@ -166,11 +172,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkCapsLock(keyEvent: Bool) {
         guard !quitting, !sleeping, sessionActive, pendingSleep == nil else { return }
         let warning = capsLock.warning
+        let verifying = capsLock.status == .verifying
         if let enabled = capsLock.poll(keyEvent: keyEvent, allowActivation: keyEvent || preferences.stopReason == nil) {
             acceptCapsLock(enabled)
         }
         scheduleCapsTimer()
-        if warning != capsLock.warning { updateIcon() }
+        if warning != capsLock.warning || verifying != (capsLock.status == .verifying) { updateIcon() }
     }
 
     private func acceptCapsLock(_ enabled: Bool) {
@@ -193,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     @objc private func openAccessibility() {
         syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true, prompt: true)
-        if capsLock.permissionRequired,
+        if capsLock.permissionRequired || capsLock.warning == .filter,
            let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(page)
         }
@@ -370,7 +377,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard !quitting else { return false }
         sender.activate()
         if updater.reveal() { return false }
-        if let window = settingsWindow, window.isVisible {
+        if let window = warningWindow, window.isVisible {
+            window.makeKeyAndOrderFront(nil)
+        } else if let window = settingsWindow, window.isVisible {
             window.makeKeyAndOrderFront(nil)
         } else {
             // This also works if macOS has hidden the status item for lack of space.
@@ -388,6 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !quitting {
             quitting = true
             updater.close()
+            warningWindow?.close()
             capsTimer?.invalidate()
             capsTimer = nil
             capsLock.apply(.disabled)
@@ -410,6 +420,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     private func updateIcon() {
+        let warnings = warnings
+        let issue = !warnings.isEmpty
+        updateWarningPresentation(warnings)
         let symbol: String
         if issue { symbol = "exclamationmark.triangle.fill" }
         else if power == .checking || display.state == .preparing || display.panelState == .switching { symbol = "ellipsis.circle" }
@@ -420,9 +433,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         powerLabel?.title = power.description
         updatePowerAction()
         guard let button = statusItem?.button else { return }
-        let extra = [preferences.stopReason?.description, capsLock.warning, sleepFailed ? "スリープ要求に失敗" : nil,
+        let extra = [preferences.stopReason?.description, capsLock.warning?.rawValue, sleepFailed ? "スリープ要求に失敗" : nil,
                      "熱状態　\(heat.description)"].compactMap { $0 }.joined(separator: "\n")
-        let label = info + "\n" + extra
+        let hint = warnings.first.map { "\($0.title)\n「紅」→「警告の原因と対処…」\n\n" } ?? ""
+        let label = hint + info + "\n" + extra
         guard button.toolTip != label else { return }
         button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
         button.contentTintColor = issue ? .systemOrange : (power == .on ? .systemPink : nil)
@@ -449,9 +463,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
         menu.addItem(.sectionHeader(title: "benihime  " + version))
+        let warnings = warnings
+        if !warnings.isEmpty {
+            warningItem = add("", action: #selector(showWarnings), symbol: "exclamationmark.triangle.fill")
+            updateWarningPresentation(warnings)
+        }
         powerLabel = add(power.description, symbol: "power")
         if let reason = preferences.stopReason { add(reason.description, symbol: "pause.circle") }
-        if let warning = capsLock.warning { add(warning, symbol: "capslock") }
+        if let warning = capsLock.warning { add(warning.rawValue, symbol: "capslock") }
         if sleepFailed { add("スリープ要求に失敗 · 復旧手順を確認", symbol: "exclamationmark.triangle") }
         let video = display.virtualMode.map { " · " + $0 } ?? ""
         add(display.state.description + video, symbol: "display.2")
@@ -484,17 +503,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         add("自動 OFF の設定…　\(policy.settings.enabled ? "有効" : "無効")",
             action: #selector(showSettings), symbol: "slider.horizontal.3").keyEquivalent = ","
         add("持ち運び前にスリープ…", action: #selector(prepareForTravel), symbol: "bag")
-        if issue { add("状態を再確認", action: #selector(retry), symbol: "arrow.clockwise") }
+        if !warnings.isEmpty { add("状態を再確認", action: #selector(retry), symbol: "arrow.clockwise") }
         menu.addItem(.separator())
         let check = add(test == nil ? "蓋を閉じるテストを開始…" : "テストを終了して記録を表示",
                         action: #selector(toggleTest), symbol: "checkmark.rectangle")
         check.isEnabled = !quitting && (test != nil || (canUseDisplay && display.state.ready))
         add("使い方と復旧手順", action: #selector(showGuide), symbol: "questionmark.circle")
+        let cleanup = add("旧版の更新用トークンを削除…", action: #selector(forgetLegacyToken), symbol: "key")
+        cleanup.keyEquivalentModifierMask = .option
+        cleanup.isAlternate = true
         updateItem = add("", action: #selector(checkForUpdates), symbol: "arrow.down.circle")
         let local = add("更新ファイルを開く…", action: #selector(selectUpdate), symbol: "folder")
         local.keyEquivalentModifierMask = .option
         local.isAlternate = true
-        connectionItem = add("アップデートの接続設定…", action: #selector(configureUpdates), symbol: "lock")
         updateCheckItem()
         menu.addItem(.separator())
         add("スリープを戻して終了", action: #selector(quit), symbol: "power").keyEquivalent = "q"
@@ -513,13 +534,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateCheckItem() {
         updateItem?.title = updater.checking ? "アップデートを確認中…" : "アップデートを確認…"
         updateItem?.isEnabled = !updater.checking && !quitting && pendingSleep == nil
-        connectionItem?.isEnabled = !updater.checking && !quitting && pendingSleep == nil
-        updateItem?.toolTip = "新版を紅姫で取得します。Option キーを押すと手元の更新ファイルを選べます。"
+        updateItem?.toolTip = "ログイン不要で新版を取得します。Option キーを押すと手元の更新ファイルを選べます。"
     }
 
     @objc private func checkForUpdates() { updater.check() }
-    @objc private func configureUpdates() { updater.configure() }
     @objc private func selectUpdate() { updater.chooseFile() }
+
+    @objc private func forgetLegacyToken() {
+        let dialog = NSAlert()
+        dialog.messageText = "旧版の更新用トークンを削除しますか？"
+        dialog.informativeText = "現在の紅姫は更新にトークンを使いません。1.4.0 で保存したこの Mac の紅姫専用トークンだけを削除します。GitHub 側のトークンは失効しません。"
+        dialog.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+        dialog.addButton(withTitle: "削除")
+        NSApp.activate()
+        guard dialog.runModal() == .alertSecondButtonReturn else { return }
+        let result = NSAlert()
+        do {
+            result.messageText = try LegacyUpdateAccess.remove() ?
+                "旧版のトークンを削除しました" : "旧版のトークンは保存されていません"
+        } catch {
+            result.messageText = UpdateError.keychain.localizedDescription
+        }
+        result.runModal()
+    }
 
     @objc private func togglePower() { setAwake(!preferences.awake) }
 
@@ -579,8 +616,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func retry() {
+        guard !quitting, pendingSleep == nil else { return }
         if display.state.needsAttention { display.update(enabled: false, lidClosed: ClamshellStateReader.isClosed()) }
         refresh(forceAudit: true)
+    }
+
+    private func warningContent(_ warnings: [StatusWarning]) -> WarningView {
+        WarningView(warnings: warnings, checking: checkingWarnings, recheck: { [weak self] in self?.retry() },
+                    perform: { [weak self] action in
+            switch action {
+            case .accessibility: self?.openAccessibility()
+            case .revealApp: NSWorkspace.shared.activateFileViewerSelecting([Bundle.main.bundleURL])
+            case .recovery: self?.showGuide()
+            }
+        }, close: { [weak self] in self?.warningWindow?.close() })
+    }
+
+    private func updateWarningPresentation(_ warnings: [StatusWarning]) {
+        if let item = warningItem {
+            let extra = warnings.count > 1 ? " ほか\(warnings.count - 1)件" : ""
+            item.title = "警告の原因と対処…　" + (warnings.first?.id.rawValue ?? "確認済み") + extra
+            item.toolTip = warnings.first?.instruction
+            item.isHidden = warnings.isEmpty
+        }
+        guard let window = warningWindow, window.isVisible,
+              let host = window.contentViewController as? NSHostingController<WarningView>,
+              host.rootView.warnings != warnings || host.rootView.checking != checkingWarnings else { return }
+        host.rootView = warningContent(warnings)
+    }
+
+    @objc private func showWarnings() {
+        if let window = warningWindow, window.isVisible {
+            updateWarningPresentation(warnings)
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        let host = NSHostingController(rootView: warningContent(warnings))
+        host.sizingOptions = [.preferredContentSize]
+        let window = NSWindow(contentViewController: host)
+        window.title = "紅姫の状態"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.setContentSize(host.view.fittingSize)
+        window.center()
+        warningWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
     }
 
     @objc private func quit() { NSApp.terminate(nil) }

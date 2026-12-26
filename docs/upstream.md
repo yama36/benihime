@@ -9,7 +9,7 @@
 | コマンド実行 | CommandRunner、MacStateCore | コマンド実行、画面の消灯防止、蓋の読み取り、電源状態の解析を [BenihimeCore](../Sources/BenihimeCore) に移動。ベンダー依存を外し、必要な処理のみ残しました。蓋の読み取りと電源状態の解析の元は [MacReady](https://github.com/fuji-mak/MacReady) 0.1.1 の MIT コードです。 |
 | 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。蓋を閉じると[内蔵画面だけを無効化](../Sources/BenihimeCore/MacPanelDriver.swift)します。無効化できない場合は[輝度の保存・消灯・復旧](../Sources/BenihimeCore/PanelSession.swift)を行います。 |
 | 特権 | Swift ヘルパーで電源、強制消灯、Caps Lock インジケータなど6操作 | [C ヘルパー](../Sources/BenihimeHelper/main.c)で on / off のみ許可。固定環境の execve、UID とダイジェスト付き sudoers、既存ファイルの所有権確認と構文検査を追加。 |
-| 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | [個人用パッケージ](../scripts/build-pkg.sh)と[ソース](../scripts/install.sh)から導入可能。「紅」の[更新機能](../Sources/benihime/AppUpdater.swift)で非公開リリースの[署名を検証](../Sources/BenihimeCore/Update.swift)してからインストーラを開く。 |
+| 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | [個人用パッケージ](../scripts/build-pkg.sh)と[ソース](../scripts/install.sh)から導入可能。「紅」の[更新機能](../Sources/benihime/AppUpdater.swift)で公開リリースの[署名を検証](../Sources/BenihimeCore/Update.swift)してからインストーラを開く。 |
 | 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | [内蔵 Caps Lock の押下検知](../Sources/benihime/CapsLockInput.swift)と[大文字化を抑えるフィルタ](../Sources/benihime/CapsLockFilter.swift)、[内蔵 LED の出力](../Sources/benihime/CapsLockLamp.swift)を使用。入力文字の収集、接続維持、画面のロックや解除は行いません。 |
 | 実機確認 | 上流の CLI・設定・Web 向けテスト | [ローカル HTML](index.html)と[LidCheck](../Sources/BenihimeCore/LidCheck.swift)で蓋・画面・ブラウザ操作の時刻を照合。電源・画面・導入の回帰テストを追加。 |
 
@@ -35,7 +35,7 @@
 
 - Capsomnia の CapsLockControl と DedicatedCapsLockMode を基に、ロック状態の読み書きと Caps Lock 修飾フラグの除去を実装しました。アクセシビリティの許可後に有効になります。入力内容を取得せず、キーコードの参照は修飾キーが変化したイベントに限定します。
 - 既に HID へのアクセスが許可され、内蔵キーボードに Caps Lock の LED 出力が見つかる場合は [IOHIDDeviceSetValue](https://developer.apple.com/documentation/iokit/1588651-iohiddevicesetvalue) でランプを制御します。使えない場合は [IOHIDSetModifierLockState](https://developer.apple.com/documentation/iokit/1555420-iohidsetmodifierlockstate) でランプを連動させます。macOS の入力ソース、キー割り当て、カーソルの表示設定は変更しません。
-- [配布手順](releases/README.md)にはビルド、署名、非公開の更新ファイルの確認方法を記載しています。
+- [配布手順](releases/README.md)にはビルド、署名、公開した更新ファイルの確認方法を記載しています。
 
 ## 本家の変更を取り込むとき
 

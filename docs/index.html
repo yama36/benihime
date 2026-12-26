@@ -200,13 +200,23 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.4.0-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.5.0-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
 <p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
-<div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。警告マークが出たら、メニューで原因を確認します。</p></div>
+<div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。「！」が出たら<a href="#warning">警告の対処手順</a>を確認します。</p></div>
 <div class="card"><h3><span class="step">02</span><span class="caps-key">Caps Lock</span> で切り替える</h3><p>「紅」→「アクセシビリティ設定を開く…」で benihime を許可します。<strong>点灯で ON、消灯で OFF</strong>。メニューからの操作と自動 OFF にも連動します。</p></div>
 </div>
 <p>初回はスリープ防止・仮想画面・自動 OFF が有効です。閉じる前に「仮想画面　ミラーリング中」と<a href="#auto-off">自動 OFF の条件</a>を確認してください。</p>
+<details class="details" id="warning"><summary>「紅」に「！」が出たとき</summary>
+<p>「紅」→<strong>「警告の原因と対処…」</strong>を開きます。複数あるときは上から対処します。「状態を再確認」を押すと、解消した項目が一覧から消えます。</p>
+<h3>アクセシビリティの許可を求められたら</h3>
+<ol>
+<li><div><strong>benihime をオンにする</strong><p>「アクセシビリティ設定を開く…」を押します。<a href="https://support.apple.com/ja-jp/guide/mac-help/mh43185/mac" target="_blank" rel="noopener noreferrer">「プライバシーとセキュリティ」→「アクセシビリティ」</a>で benihime をオンにします。すでにオンなら、一度オフにしてから再びオンにします。</p></div></li>
+<li><div><strong>一覧にない場合は起動中の紅姫を追加する</strong><p>「Finder で紅姫を表示」で場所を確認します。設定画面の「＋」を押し、⌘ ⇧ G で <code>~/Applications/benihime.app</code> を指定して追加します。</p></div></li>
+<li><div><strong>「状態を再確認」を押す</strong><p>警告が残る場合は作業を保存し、蓋を開けて「スリープを戻して終了」を選び、Finder から紅姫を開き直します。許可が反映されるまでは「紅」で切り替えられます。</p></div></li>
+</ol>
+<p class="small">「短押しを有効にする…」だけでは警告は出ません。<a href="#caps-lock">Caps Lock の動作確認</a>も利用できます。</p>
+</details>
 <details class="details" id="caps-lock"><summary>Caps Lock が反応しないとき・ランプと小文字入力を試す</summary>
 <p>「紅」で「Caps Lock を紅姫専用にする」にチェックを付けます。<a href="https://support.apple.com/ja-jp/guide/mac-help/mh43185/mac" target="_blank" rel="noopener noreferrer">アクセシビリティの許可</a>が終わると、キーとメニューの両方で切り替えられます。</p>
 <p><strong>「紅」→「短押しを有効にする…」</strong>が表示されたら、短押しを使う場合に <a href="https://support.apple.com/ja-jp/guide/mac-help/mchl4cedafb6/mac" target="_blank" rel="noopener noreferrer">入力監視</a>で benihime を許可し、「紅」を開き直します。内蔵キーボードの Caps Lock だけを直接検知します。許可しない場合は、少し長めに押してください。</p>
@@ -222,20 +232,15 @@ benihime</a>
 <p>直接ランプを制御できない機種では、大文字化を抑える入力フィルタを併用します。保護された入力欄などでは Caps Lock が効く場合があります。更新後に警告が出たら、許可を確認して「状態を再確認」を選びます。</p>
 </details>
 <details class="details" id="updates"><summary>「紅」からアップデートする</summary>
-<p><strong>「紅」→「アップデートを確認…」</strong>を選びます。新版があれば紅姫がダウンロードして署名を確認します。接続設定が済んでいれば、ブラウザを開いたりファイルを探したりする必要はありません。</p>
-<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。仮想画面は一度止まり、設定は引き継がれます。「あとで」を選んだ場合は、次に同じメニューからやり直せます。</p>
-<h3>接続設定が表示されたら</h3>
-<p>配布先は非公開です。MacBook の GitHub CLI でこのリポジトリを読める場合は設定不要です。それ以外の場合は、初回に次の設定を行います。</p>
-<ol>
-<li><div><strong>GitHub で読み取り用トークンを用意する</strong><p><a href="https://docs.github.com/ja/authentication/keeping-your-account-and-data-secure/managing-your-personal-access-tokens" target="_blank" rel="noopener noreferrer">Fine-grained token の発行手順</a>に沿って、対象は yama36/benihime だけ、権限は Contents の Read-only にします。</p></div></li>
-<li><div><strong>紅姫に登録する</strong><p>「紅」→「アップデートの接続設定…」でトークンを入力し、「確認して保存」を押します。トークンはチャットに送らないでください。</p></div></li>
-</ol>
-<p>配布ファイルの検証に成功すると、この Mac のキーチェーンに保存します。期限が切れたら同じ画面で差し替えます。「保存済みトークンを削除…」を選ぶと、次回から GitHub CLI を使います。</p>
-<p class="small">1.3.0・1.3.1 で GitHub CLI が使えない場合は、受け取った <code>.benihimeupdate</code> を一度開いて「インストーラを開く」を選びます。Option を押しながら「紅」→「更新ファイルを開く…」でも選べます。1.2.1 以前からの移行には初回用のパッケージを使います。</p>
+<p><strong>「紅」→「アップデートを確認…」</strong>を選びます。1.5.0 からは GitHub のログイン、トークン、接続設定が不要です。新版があれば紅姫がダウンロードして署名を確認します。ブラウザを開く必要はありません。</p>
+<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。仮想画面は一度止まり、設定は引き継がれます。更新後に「！」が出たら<a href="#warning">警告の対処手順</a>を確認してください。</p>
+<h3>旧版で接続設定を求められたら</h3>
+<p>1.3.0〜1.4.0 では、設定画面を閉じ、受け取った <code>.benihimeupdate</code> を一度開きます。Option を押しながら「紅」→「更新ファイルを開く…」でも選べます。1.2.1 以前からの更新には初回用のパッケージを使います。</p>
+<p class="small">1.4.0 で保存したトークンは今後の更新に使いません。必要なら、Option を押しながら「紅」→「旧版の更新用トークンを削除…」でこの Mac から削除できます。GitHub 側のトークンは失効しません。</p>
 </details>
 <details class="details"><summary>「紅」が見つからないとき</summary><p>ログイン時に自動起動し、Dock には表示されません。Finder で ⌘ ⇧ G を押し、<code>~/Applications/benihime.app</code> を入力して開きます。起動中の場合はメニューか、すでに開いている設定画面を表示します。</p></details>
 <details class="details"><summary>ソースからビルドして導入する</summary>
-<p>Swift 6 が使える Xcode または Command Line Tools が必要です。Git の場合は非公開リポジトリにアクセスできるアカウントで、MacBook のターミナルから実行します。</p>
+<p>Swift 6 が使える Xcode または Command Line Tools が必要です。公開リポジトリから取得するには、MacBook のターミナルで実行します。</p>
 <div class="codebox"><pre>mkdir -p ~/dev &amp;&amp; cd ~/dev &amp;&amp; git clone https://github.com/yama36/benihime.git &amp;&amp; cd benihime &amp;&amp; ./scripts/install.sh</pre><button class="copy">コピー</button></div>
 <p>ソース ZIP を受け取った場合は、展開したフォルダで <code>./scripts/install.sh</code> を実行してください。スクリプトに sudo は付けません。</p></details>
 </div>
@@ -306,7 +311,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 <div class="section">
 <h2>アンインストールする</h2>
-<p>管理者認証を行い、アプリとログイン起動設定、ヘルパー、sudoers ルール、設定、テスト記録、この Mac に保存した紅姫の更新用トークンを削除します。GitHub 側のトークンとソースコードは残ります。</p>
+<p>管理者認証を行い、アプリとログイン起動設定、ヘルパー、sudoers ルール、設定、テスト記録、1.4.0 でこの Mac に保存した更新用トークンを削除します。GitHub 側のトークンとソースコードは残ります。</p>
 <div class="codebox"><pre>~/Applications/benihime.app/Contents/Resources/uninstall.sh</pre><button class="copy">コピー</button></div>
 </div>
 <div class="section">
@@ -320,7 +325,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.4.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">非公開リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.5.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {
@@ -423,7 +428,7 @@ function route() {
     });
     if (tab === 'test' && !running && !byId('record').disabled) { running = true; animation = requestAnimationFrame(frame); }
     if (tab !== 'test' && running) stopFrames();
-    if (token === 'updates' || token === 'caps-lock') {
+    if (token === 'updates' || token === 'caps-lock' || token === 'warning') {
         byId(token).open = true;
         byId(token).scrollIntoView();
     } else if (token === 'install' || token === 'auto-off') byId(token).scrollIntoView();

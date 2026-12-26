@@ -18,10 +18,10 @@ enum CapsLockFilterPolicy {
 enum CapsFilterState: Equatable {
     case inactive, active, permissionRequired, unavailable
 
-    var warning: String? {
+    var warning: CapsLockWarning? {
         switch self {
-        case .permissionRequired: return "専用キーにはアクセシビリティの許可が必要です"
-        case .unavailable: return "Caps Lock の専用キー設定を確認できません"
+        case .permissionRequired: return .accessibility
+        case .unavailable: return .filter
         default: return nil
         }
     }

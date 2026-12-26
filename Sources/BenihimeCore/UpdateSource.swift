@@ -1,6 +1,6 @@
 import Foundation
 
-/// Never use a URL from GitHub metadata as an authenticated request target.
+/// Only contact the public repository. Do not follow URLs in release metadata.
 enum UpdateEndpoint: Equatable, Sendable {
     case latest
     case asset(id: Int64, size: Int)
@@ -62,18 +62,15 @@ public enum UpdateSource {
     public static let filename = "benihime.benihimeupdate"
 
     public static func check(
-        installed: ReleaseVersion?, token: UpdateToken?, bundle: Bundle = .main,
+        installed: ReleaseVersion?, bundle: Bundle = .main,
         progress: @Sendable (UpdatePhase) async -> Void = { _ in }
     ) async throws -> UpdateResult {
-        let connection: any UpdateTransport
-        if let token { connection = GitHubHTTPS(token: token) }
-        else { connection = UpdateCLI() }
-        return try await check(installed: installed, key: VerifiedUpdate.publicKey(in: bundle),
-                               connection: connection, progress: progress)
+        try await check(installed: installed, key: VerifiedUpdate.publicKey(in: bundle),
+                        connection: GitHubHTTPS(), progress: progress)
     }
 
-    /// A nil installed version is an explicit full verification (first
-    /// connection or read-only diagnostic). Normal checks skip old assets.
+    /// A nil installed version requests a full read-only diagnostic.
+    /// Normal checks skip old assets.
     static func check(
         installed: ReleaseVersion?, key: Data, connection: any UpdateTransport,
         progress: @Sendable (UpdatePhase) async -> Void = { _ in }
@@ -110,7 +107,7 @@ public enum UpdateSource {
 }
 
 /// GitHub may serve the bytes directly or redirect to a temporary URL.
-/// A fresh GET drops authorization, cookies and all API-specific headers.
+/// Start a fresh, anonymous GET to a known GitHub download host.
 final class UpdateRedirectPolicy: NSObject, URLSessionTaskDelegate {
     private let endpoint: UpdateEndpoint
     init(_ endpoint: UpdateEndpoint) { self.endpoint = endpoint }
@@ -136,8 +133,6 @@ final class UpdateRedirectPolicy: NSObject, URLSessionTaskDelegate {
 }
 
 struct GitHubHTTPS: UpdateTransport {
-    let token: UpdateToken
-
     func request(_ endpoint: UpdateEndpoint) -> URLRequest {
         let url = URL(string: "https://api.github.com" + endpoint.path)!
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
@@ -145,7 +140,6 @@ struct GitHubHTTPS: UpdateTransport {
         request.setValue(endpoint.accept, forHTTPHeaderField: "Accept")
         request.setValue(UpdateEndpoint.apiVersion, forHTTPHeaderField: "X-GitHub-Api-Version")
         request.httpShouldHandleCookies = false
-        token.authorize(&request)
         return request
     }
 
@@ -175,7 +169,7 @@ struct GitHubHTTPS: UpdateTransport {
             case 429: throw UpdateError.limit
             case 403 where http.value(forHTTPHeaderField: "X-RateLimit-Remaining") == "0":
                 throw UpdateError.limit
-            case 401, 403, 404: throw UpdateError.credentials
+            case 401, 403, 404: throw UpdateError.unavailable
             case 300..<400: throw UpdateError.release
             default: throw UpdateError.network
             }

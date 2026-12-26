@@ -3,6 +3,14 @@ import Foundation
 import IOKit
 import IOKit.hidsystem
 
+enum CapsLockWarning: String, CaseIterable {
+    case accessibility = "専用キーにはアクセシビリティの許可が必要です"
+    case filter = "Caps Lock の専用キー設定を確認できません"
+    case unreadable = "Caps Lock を読み取れません"
+    case mismatch = "Caps Lock が一致しません"
+    case lamp = "Caps Lock のランプを確認できません"
+}
+
 /// Only the Caps Lock latch is accessed. No input events, key codes or text.
 protocol CapsLockDevice: AnyObject {
     func read() -> Bool?
@@ -75,10 +83,10 @@ final class CapsLockLink {
     enum Status: Equatable {
         case idle, verifying, ready, unavailable, mismatch
 
-        var warning: String? {
+        var warning: CapsLockWarning? {
             switch self {
-            case .unavailable: return "Caps Lock を読み取れません · メニューから操作"
-            case .mismatch: return "Caps Lock が一致しません · メニューから操作"
+            case .unavailable: return .unreadable
+            case .mismatch: return .mismatch
             default: return nil
             }
         }
@@ -128,10 +136,10 @@ final class CapsLockLink {
 
     var permissionRequired: Bool { filter.state == .permissionRequired }
     var inputState: CapsLockInputState { input?.state ?? .inactive }
-    var warning: String? {
+    var warning: CapsLockWarning? {
         if let warning = filter.state.warning { return warning }
         if inputState == .active, status.warning != nil {
-            return "ランプを確認できません · 「紅」で状態を確認"
+            return .lamp
         }
         return status.warning
     }
