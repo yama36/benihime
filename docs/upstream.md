@@ -10,7 +10,7 @@
 | 画面 | 消灯防止オプションと内蔵画面の輝度制御 | [非公開 API の呼び出し](../Sources/BenihimeDisplay/BenihimeDisplay.m)と[画面の状態管理](../Sources/BenihimeCore/DisplaySession.swift)を追加。仮想画面を保持し、内蔵画面のみならミラーリングを試みます。蓋を閉じると[内蔵画面だけを無効化](../Sources/BenihimeCore/MacPanelDriver.swift)します。無効化できない場合は[輝度の保存・消灯・復旧](../Sources/BenihimeCore/PanelSession.swift)を行います。 |
 | 特権 | Swift ヘルパーで電源、強制消灯、Caps Lock インジケータなど6操作 | [C ヘルパー](../Sources/BenihimeHelper/main.c)で on / off のみ許可。固定環境の execve、UID とダイジェスト付き sudoers、既存ファイルの所有権確認と構文検査を追加。 |
 | 配布 | 公式パッケージ、自動更新、CLI とスキルのダウンロード、Web サイトと公開 CI | [個人用パッケージ](../scripts/build-pkg.sh)と[ソース](../scripts/install.sh)から導入可能。「紅」の[更新機能](../Sources/benihime/AppUpdater.swift)で非公開リリースの[署名を検証](../Sources/BenihimeCore/Update.swift)してからインストーラを開く。 |
-| 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | [Caps Lock の大文字化だけを抑えるフィルタ](../Sources/benihime/CapsLockFilter.swift)と[内蔵 LED の出力](../Sources/benihime/CapsLockLamp.swift)を使用。入力文字の収集、接続維持、画面のロックや解除は行いません。 |
+| 入力と接続 | キーボード監視、入力フィルター、ホットスポット維持、蓋を開けた際のロックなど | [内蔵 Caps Lock の押下検知](../Sources/benihime/CapsLockInput.swift)と[大文字化を抑えるフィルタ](../Sources/benihime/CapsLockFilter.swift)、[内蔵 LED の出力](../Sources/benihime/CapsLockLamp.swift)を使用。入力文字の収集、接続維持、画面のロックや解除は行いません。 |
 | 実機確認 | 上流の CLI・設定・Web 向けテスト | [ローカル HTML](index.html)と[LidCheck](../Sources/BenihimeCore/LidCheck.swift)で蓋・画面・ブラウザ操作の時刻を照合。電源・画面・導入の回帰テストを追加。 |
 
 ## 仮想画面の選択

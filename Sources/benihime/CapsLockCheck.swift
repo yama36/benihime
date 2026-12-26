@@ -1,0 +1,147 @@
+import Carbon.HIToolbox
+import IOKit.hid
+import SwiftUI
+
+enum CapsLockSignal: Hashable {
+    case physical, modifier, latch, sourceChanged
+}
+
+/// Read the current HID configuration only while the user asks for help.
+/// Keep two hints, never device IDs, application lists or whole mappings.
+struct CapsLockHints {
+    var remapped = false
+    var karabinerKeyboard = false
+
+    static func movesCapsLock(_ value: Any?) -> Bool {
+        let capsLock = UInt64(CapsLockPress.page) << 32 | UInt64(CapsLockPress.usage)
+        guard let pairs = value as? [[String: Any]] else { return false }
+        return pairs.contains { pair in
+            guard let from = pair[kIOHIDKeyboardModifierMappingSrcKey] as? NSNumber,
+                  let to = pair[kIOHIDKeyboardModifierMappingDstKey] as? NSNumber else { return false }
+            return from.uint64Value == capsLock && to.uint64Value != capsLock
+        }
+    }
+
+    static func current() -> Self {
+        var result = Self()
+        let client = IOHIDEventSystemClientCreateSimpleClient(kCFAllocatorDefault)
+        guard let services = IOHIDEventSystemClientCopyServices(client) as? [IOHIDServiceClient] else { return result }
+        for service in services where IOHIDServiceClientConformsTo(service, 1, 6) != 0 {
+            func property(_ key: String) -> Any? {
+                IOHIDServiceClientCopyProperty(service, key as CFString)
+            }
+            if let product = property(kIOHIDProductKey) as? String,
+               product.localizedCaseInsensitiveContains("Karabiner") {
+                result.karabinerKeyboard = true
+            }
+            guard (property(kIOHIDBuiltInKey) as? NSNumber)?.boolValue == true else { continue }
+            if movesCapsLock(property(kIOHIDUserKeyUsageMapKey)) ||
+                movesCapsLock(property(kIOHIDKeyboardModifierMappingPairsKey)) {
+                result.remapped = true
+            }
+        }
+        return result
+    }
+}
+
+@MainActor
+final class CapsLockCheck: ObservableObject {
+    let input: CapsLockInputState
+    let hints: CapsLockHints
+    @Published private(set) var signals: Set<CapsLockSignal> = []
+
+    init(input: CapsLockInputState, hints: CapsLockHints) {
+        self.input = input
+        self.hints = hints
+    }
+
+    func signal(_ signal: CapsLockSignal) {
+        if !signals.contains(signal) { signals.insert(signal) }
+    }
+
+    var advice: String {
+        if hints.remapped {
+            return "内蔵キーボードの Caps Lock に別の動作が割り当てられています。「キーボードショートカット」→「修飾キー」とキー変更アプリを確認してください。"
+        }
+        if signals.contains(.sourceChanged) {
+            return "入力ソースが切り替わりました。「キーボード」→「テキスト入力」→「編集」で Caps Lock による切り替えを確認してください。"
+        }
+        if signals.contains(.physical) {
+            return "内蔵キーの押下が紅姫に届きました。この画面を閉じて、もう一度押すと切り替わります。"
+        }
+        if hints.karabinerKeyboard {
+            return "Karabiner の仮想キーボードを検出しました。反応しない場合は、内蔵キーボードの Caps Lock に関係するルールを確認してください。"
+        }
+        if input == .permissionRequired {
+            return "短押しには「紅」→「短押しを有効にする…」から入力監視を許可します。許可しない場合は少し長めに押してください。"
+        }
+        if signals.contains(.latch) && input != .active {
+            return "大文字固定の変化を確認しました。この画面を閉じて、同じ長さで押すと切り替わります。"
+        }
+        return "反応がなければ「キーボードショートカット」→「修飾キー」の Caps Lock と、キー変更アプリでの割り当てを確認してください。"
+    }
+
+    func run(link: CapsLockLink) {
+        let alert = NSAlert()
+        alert.messageText = "Caps Lock の動作確認"
+        alert.informativeText = "内蔵キーを短く押し、反応がなければ 1 秒間押してください。確認中はキーでスリープ防止を切り替えません。"
+        alert.addButton(withTitle: "閉じる")
+        alert.addButton(withTitle: "キーボード設定を開く…")
+        let view = NSHostingView(rootView: CapsLockCheckView(check: self))
+        view.setFrameSize(view.fittingSize)
+        alert.accessoryView = view
+        let center = DistributedNotificationCenter.default()
+        let observer = center.addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.signal(.sourceChanged) }
+        }
+        link.onTestSignal = { [weak self] in self?.signal($0) }
+        NSApp.activate()
+        let result = alert.runModal()
+        center.removeObserver(observer)
+        link.onTestSignal = nil
+        if result == .alertSecondButtonReturn,
+           let page = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+            NSWorkspace.shared.open(page)
+        }
+    }
+}
+
+struct CapsLockCheckView: View {
+    @ObservedObject var check: CapsLockCheck
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(spacing: 8) {
+                row("内蔵キーの押下", detected: check.signals.contains(.physical),
+                    waiting: check.input == .active ? "待機中" :
+                        (check.input == .permissionRequired ? "入力監視が未許可" : "直接検知できません"))
+                Divider()
+                row("macOS の Caps Lock 通知", detected: check.signals.contains(.modifier))
+                row("大文字固定の変化", detected: check.signals.contains(.latch))
+                row("入力ソースの切り替え", detected: check.signals.contains(.sourceChanged))
+            }
+            .padding(12)
+            .background(.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
+            Text(check.advice)
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(height: 78, alignment: .topLeading)
+        }
+        .frame(width: 340, alignment: .leading)
+    }
+
+    private func row(_ label: String, detected: Bool, waiting: String = "未検出") -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            if detected {
+                Label("検出", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            } else {
+                Text(waiting).foregroundStyle(.secondary)
+            }
+        }
+    }
+}

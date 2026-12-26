@@ -47,8 +47,229 @@ struct CapsLockTests {
         func stop() { state = .inactive }
     }
 
+    final class Input: CapsLockInput {
+        var result: CapsLockInputState = .active
+        var state: CapsLockInputState = .inactive
+        var onPress: (() -> Void)?
+        var press = CapsLockPress()
+        var starts = 0
+        func start() { starts += 1; state = result }
+        func stop() { state = .inactive; press = CapsLockPress() }
+        func report(_ value: Int) {
+            if press.receive(page: 0x07, usage: 0x39, value: value) { onPress?() }
+        }
+    }
+
     private let on = CapsLockLink.Mode.linked(on: true, acceptingKey: true)
     private let off = CapsLockLink.Mode.linked(on: false, acceptingKey: true)
+
+    @Test(arguments: [CapsLockInputState.active, .permissionRequired, .unavailable])
+    func checkingInputsNeverChangesPowerAndEndsCleanly(source: CapsLockInputState) {
+        let device = Device()
+        let input = Input()
+        input.result = source
+        let filter = Filter()
+        let link = CapsLockLink(device: device, filter: filter, input: input)
+        link.apply(on)
+        var actions = 0
+        link.onPress = { actions += 1 }
+        let test = CapsLockCheck(input: source, hints: .init())
+        link.onTestSignal = { test.signal($0) }
+        input.report(1)
+        input.report(0)
+        filter.onChange?(true)
+        device.value = false
+        #expect(link.poll() == nil && device.value)
+        #expect(link.mode == on && actions == 0)
+        #expect(test.signals.contains(.physical) == (source == .active))
+        #expect(test.signals.contains(.latch) && test.signals.contains(.modifier))
+        // A real automatic stop may still take place during the check.
+        link.apply(off)
+        device.value = true
+        #expect(link.poll() == nil && !device.value)
+        #expect(link.mode == off)
+        link.onTestSignal = nil
+        if source == .active {
+            input.report(1)
+            #expect(actions == 1)
+        } else {
+            device.value = true
+            #expect(link.poll() == true)
+        }
+    }
+
+    @Test func onlyCapsLockDownIsAnAction() {
+        var press = CapsLockPress()
+        let reports: [(UInt32, UInt32, Int)] = [
+            (0x08, 0x02, 1), (0x08, 0x39, 1), (0x07, 0x04, 1), (0x07, 0x39, 0),
+            (0x07, 0x39, 1), (0x07, 0x39, 2), (0x07, 0x04, 0), (0x07, 0x39, 1),
+            (0x07, 0x39, 0), (0x07, 0x39, 1)
+        ]
+        let actions = reports.indices.filter { index in
+            let (page, usage, value) = reports[index]
+            return press.receive(page: page, usage: usage, value: value)
+        }
+        #expect(actions == [4, 9])
+    }
+
+    @Test(arguments: [true, false])
+    func shortPressWithoutLatchAndLongHoldToggleExactlyOnce(directLight: Bool) {
+        let device = Device()
+        let lamp = Lamp()
+        lamp.available = directLight
+        let input = Input()
+        let link = CapsLockLink(device: device, filter: Filter(), lamp: lamp, input: input)
+        var requested = false
+        var actions = [Bool]()
+        link.onPress = {
+            requested.toggle()
+            actions.append(requested)
+            link.apply(requested ? self.on : self.off)
+        }
+        defer { link.onPress = nil }
+        link.apply(off)
+        #expect(link.inputState == .active)
+        // No flagsChanged or change in the latch for either short press.
+        input.report(1)
+        input.report(0)
+        #expect(actions == [true])
+        #expect(directLight ? lamp.light : device.value)
+        input.report(1)
+        #expect(actions == [true, false])
+        #expect(!device.value && !lamp.light)
+        // Delayed modifier event and held-down reports for the same press.
+        device.value = true
+        #expect(link.poll() == nil)
+        #expect(!device.value && !lamp.light)
+        for _ in 0..<20 { input.report(1) }
+        input.report(0)
+        #expect(actions == [true, false])
+        input.report(1)
+        input.report(0)
+        #expect(actions == [true, false, true])
+        #expect(directLight ? lamp.light : device.value)
+        device.value.toggle()
+        #expect(link.poll() == nil)
+        #expect(directLight ? !device.value && lamp.light : device.value)
+        #expect(actions == [true, false, true])
+    }
+
+    @Test func lampFailureDoesNotDisableThePhysicalButton() {
+        let device = Device()
+        let input = Input()
+        let link = CapsLockLink(device: device, filter: Filter(), input: input)
+        var count = 0
+        link.onPress = { count += 1 }
+        device.readable = false
+        link.apply(off)
+        #expect(link.status == .unavailable && link.warning != nil)
+        input.report(1)
+        input.report(0)
+        device.readable = true
+        device.writable = false
+        link.apply(on)
+        #expect(link.status == .mismatch && link.warning != nil)
+        input.report(1)
+        #expect(count == 2)
+    }
+
+    @Test func modifierFirstWaitsForPhysicalPressAndNeverTogglesTwice() {
+        let device = Device()
+        let input = Input()
+        let link = CapsLockLink(device: device, filter: Filter(), input: input)
+        var actions = 0
+        link.onPress = { actions += 1 }
+        link.apply(off)
+        device.value = true
+        #expect(link.poll(keyEvent: true) == nil && link.interval == 0.15)
+        input.report(1)
+        input.report(0)
+        #expect(link.poll() == nil && actions == 1)
+        link.apply(on)
+        device.value = false
+        #expect(link.poll(keyEvent: true) == nil && device.value)
+        #expect(link.poll() == nil && actions == 1)
+    }
+
+    @Test func virtualKeyboardFallbackNeedsAnEventAndCancelsOnAutoOff() {
+        let device = Device()
+        let input = Input()
+        let link = CapsLockLink(device: device, filter: Filter(), input: input)
+        link.apply(off)
+        device.value = true
+        #expect(link.poll() == nil && !device.value)
+        device.value = true
+        #expect(link.poll(keyEvent: true) == nil)
+        #expect(link.poll() == true && link.interval == 1)
+        device.value = false
+        #expect(link.poll(keyEvent: true) == nil)
+        #expect(link.poll() == false)
+        device.value = true
+        #expect(link.poll(keyEvent: true) == nil)
+        link.apply(off, force: true)
+        #expect(link.poll(allowActivation: false) == nil && !device.value)
+        device.value = true
+        #expect(link.poll(keyEvent: true) == nil)
+        #expect(link.poll(allowActivation: false) == nil && !device.value)
+    }
+
+    @Test func noInputWithoutFilterOrWhileLidClosedAndNoRearmAfterStop() {
+        let device = Device()
+        let input = Input()
+        let filter = Filter()
+        filter.permission = false
+        let link = CapsLockLink(device: device, filter: filter, input: input)
+        var actions = 0
+        link.onPress = { actions += 1 }
+        link.apply(on, prompt: true)
+        input.onPress?()
+        #expect(input.starts == 0 && link.permissionRequired)
+        filter.permission = true
+        #expect(link.poll() == nil)
+        #expect(input.state == .active)
+        for mode: CapsLockLink.Mode in [.linked(on: true, acceptingKey: false), .suspended, .disabled] {
+            link.apply(mode)
+            #expect(link.interval == nil && input.state == .inactive)
+            input.onPress?()
+            link.retryInput()
+            #expect(input.state == .inactive)
+            link.apply(on)
+        }
+        link.apply(off)
+        device.value = true
+        #expect(link.poll(allowActivation: true) == nil)
+        #expect(!device.value && actions == 0)
+        input.report(1)
+        #expect(actions == 1)
+        filter.permission = false
+        filter.state = .unavailable
+        input.onPress?()
+        #expect(link.poll() == nil)
+        #expect(input.state == .inactive && actions == 1)
+    }
+
+    @Test(arguments: [CapsLockInputState.permissionRequired, .unavailable])
+    func modifierFallbackAndGrantWithoutRestart(result: CapsLockInputState) {
+        let input = Input()
+        input.result = result
+        let device = Device()
+        let link = CapsLockLink(device: device, filter: Filter(), input: input)
+        link.apply(off)
+        #expect(link.inputState == result)
+        for _ in 0..<20 { #expect(link.poll() == nil) }
+        #expect(input.starts == 1)
+        device.value = true
+        #expect(link.poll() == true)
+        input.result = .active
+        link.retryInput()
+        #expect(link.inputState == .active && device.value)
+        device.value = false
+        #expect(link.poll() == nil && device.value)
+        input.result = .permissionRequired
+        link.retryInput()
+        device.value = false
+        #expect(link.poll() == false)
+    }
 
     @Test func menuAndKeyDriveTheSameTargetWithoutFeedback() {
         let device = Device()

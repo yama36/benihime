@@ -7,6 +7,39 @@ import Testing
 // applicationDidFinishLaunching, which starts the power and display sessions.
 @MainActor
 struct MenuBarTests {
+    @Test func capsLockMenuExplainsTheAvailableInputMethod() throws {
+        let name = "benihime.tests.menu." + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let prefs = Preferences(defaults)
+        let filter = CapsLockTests.Filter()
+        let input = CapsLockTests.Input()
+        let link = CapsLockLink(device: CapsLockTests.Device(), filter: filter, input: input)
+        let delegate = AppDelegate(preferences: prefs, capsLock: link)
+        filter.permission = false
+        link.apply(.linked(on: false, acceptingKey: true))
+        let menu = delegate.makeMenu(for: nil)
+        #expect(menu.item(withTitle: "アクセシビリティ設定を開く…")?.isEnabled == true)
+        #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
+        filter.permission = true
+        input.result = .permissionRequired
+        #expect(link.poll() == nil)
+        delegate.menuNeedsUpdate(menu)
+        #expect(menu.item(withTitle: "アクセシビリティ設定を開く…") == nil)
+        #expect(menu.item(withTitle: "Caps Lock　少し長めに押して切替") != nil)
+        let enable = try #require(menu.item(withTitle: "短押しを有効にする…"))
+        #expect(enable.isEnabled && enable.action == NSSelectorFromString("enableShortPress"))
+        #expect(delegate.responds(to: enable.action))
+        let check = try #require(menu.item(withTitle: "Caps Lock の動作確認…"))
+        #expect(check.isEnabled && check.action == NSSelectorFromString("checkCapsLockInput"))
+        #expect(delegate.responds(to: check.action))
+        input.result = .active
+        delegate.menuNeedsUpdate(menu)
+        #expect(menu.item(withTitle: "Caps Lock　短押しで切替") != nil)
+        #expect(menu.item(withTitle: "短押しを有効にする…") == nil)
+        #expect(menu.item(withTitle: "Caps Lock の動作確認…")?.isEnabled == true)
+    }
+
     @Test(arguments: [true, false])
     func statusAndActions(enabled: Bool) throws {
         let name = "benihime.tests.menu." + UUID().uuidString

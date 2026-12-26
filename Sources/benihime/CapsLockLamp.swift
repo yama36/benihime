@@ -7,39 +7,51 @@ protocol CapsLockLamp: AnyObject {
     func close()
 }
 
-/// Prefer the built-in keyboard's Caps Lock LED output independently of
-/// the logical lock. No HID input callbacks, exclusive grabs or remapping.
+/// Open only a built-in keyboard with the requested element. Separate
+/// non-exclusive connections keep input usable even if LED writes fail.
+enum BuiltInKeyboard {
+    static var permitted: Bool {
+        IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
+    }
+
+    static func open(matching match: CFDictionary, output: Bool) -> (IOHIDDevice, IOHIDElement)? {
+        guard permitted else { return nil }
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kIOHIDDeviceKey),
+                                           &iterator) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+        while true {
+            let service = IOIteratorNext(iterator)
+            guard service != 0 else { return nil }
+            defer { IOObjectRelease(service) }
+            guard let keyboard = IOHIDDeviceCreate(kCFAllocatorDefault, service),
+                  IOHIDDeviceConformsTo(keyboard, 0x01, 0x06),
+                  (IOHIDDeviceGetProperty(keyboard, kIOHIDBuiltInKey as CFString) as? NSNumber)?.boolValue == true,
+                  let elements = IOHIDDeviceCopyMatchingElements(keyboard, match, 0) as? [IOHIDElement],
+                  let element = elements.first(where: {
+                      let type = IOHIDElementGetType($0)
+                      return output ? type == kIOHIDElementTypeOutput :
+                          (type == kIOHIDElementTypeInput_Button || type == kIOHIDElementTypeInput_ScanCodes ||
+                           type == kIOHIDElementTypeInput_Misc)
+                  }),
+                  IOHIDDeviceOpen(keyboard, 0) == kIOReturnSuccess else { continue }
+            return (keyboard, element)
+        }
+    }
+}
+
+/// Prefer the built-in keyboard's LED output independently of the logical lock.
 final class BuiltInCapsLockLamp: CapsLockLamp {
     private var device: IOHIDDevice?
     private var output: IOHIDElement?
 
     private func connect() -> Bool {
         if device != nil { return true }
-        // Don't request any extra permissions to use the LED directly.
-        guard IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted else {
-            return false
-        }
-        var iterator: io_iterator_t = 0
-        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching(kIOHIDDeviceKey),
-                                           &iterator) == KERN_SUCCESS else { return false }
-        defer { IOObjectRelease(iterator) }
-        while true {
-            let service = IOIteratorNext(iterator)
-            guard service != 0 else { return false }
-            defer { IOObjectRelease(service) }
-            guard let keyboard = IOHIDDeviceCreate(kCFAllocatorDefault, service),
-                  IOHIDDeviceConformsTo(keyboard, 0x01, 0x06),
-                  (IOHIDDeviceGetProperty(keyboard, kIOHIDBuiltInKey as CFString) as? NSNumber)?.boolValue == true,
-                  let elements = IOHIDDeviceCopyMatchingElements(keyboard, [
-                      kIOHIDElementUsagePageKey: 0x08,
-                      kIOHIDElementUsageKey: 0x02
-                  ] as CFDictionary, 0) as? [IOHIDElement],
-                  let led = elements.first(where: { IOHIDElementGetType($0) == kIOHIDElementTypeOutput }),
-                  IOHIDDeviceOpen(keyboard, 0) == kIOReturnSuccess else { continue }
-            device = keyboard
-            output = led
-            return true
-        }
+        let led = [kIOHIDElementUsagePageKey: 0x08, kIOHIDElementUsageKey: 0x02] as CFDictionary
+        guard let (keyboard, element) = BuiltInKeyboard.open(matching: led, output: true) else { return false }
+        device = keyboard
+        output = element
+        return true
     }
 
     func setLight(_ on: Bool) -> Bool {

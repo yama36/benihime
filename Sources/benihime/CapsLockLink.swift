@@ -87,32 +87,75 @@ final class CapsLockLink {
     private let device: CapsLockDevice
     private let filter: CapsLockFiltering
     private let lamp: CapsLockLamp?
+    private let input: CapsLockInput?
+    var onPress: (() -> Void)?
+    var onChange: ((_ capsLockEvent: Bool) -> Void)?
+    var onTestSignal: ((CapsLockSignal) -> Void)?
     private(set) var directLight = false
     private var waitingForPermission = false
     private(set) var mode: Mode = .disabled
     private(set) var status: Status = .idle
     private var verificationAttempts = 0
+    private var receivedPress = false
+    private var pendingModifier = false
 
-    init(device: CapsLockDevice, filter: CapsLockFiltering, lamp: CapsLockLamp? = nil) {
+    init(device: CapsLockDevice, filter: CapsLockFiltering, lamp: CapsLockLamp? = nil,
+         input: CapsLockInput? = nil) {
         self.device = device
         self.filter = filter
         self.lamp = lamp
+        self.input = input
+        filter.onChange = { [weak self] changed in
+            if changed { self?.onTestSignal?(.modifier) }
+            self?.onChange?(changed)
+        }
+        input?.onPress = { [weak self] in
+            guard let self, case .linked(_, true) = self.mode,
+                  self.filter.isActive, self.inputState == .active else { return }
+            self.receivedPress = true
+            self.pendingModifier = false
+            if let observe = self.onTestSignal { observe(.physical); return }
+            // The physical switch works even when the native lock never
+            // changes, or when the LED cannot be read or written.
+            self.onPress?()
+        }
     }
 
     convenience init() {
-        self.init(device: MacCapsLock(), filter: CapsLockFilter(), lamp: BuiltInCapsLockLamp())
-    }
-
-    var onChange: ((_ capsLockEvent: Bool) -> Void)? {
-        get { filter.onChange }
-        set { filter.onChange = newValue }
+        self.init(device: MacCapsLock(), filter: CapsLockFilter(), lamp: BuiltInCapsLockLamp(),
+                  input: BuiltInCapsLockInput())
     }
 
     var permissionRequired: Bool { filter.state == .permissionRequired }
-    var warning: String? { filter.state.warning ?? status.warning }
+    var inputState: CapsLockInputState { input?.state ?? .inactive }
+    var warning: String? {
+        if let warning = filter.state.warning { return warning }
+        if inputState == .active, status.warning != nil {
+            return "ランプを確認できません · 「紅」で状態を確認"
+        }
+        return status.warning
+    }
+
+    var inputDescription: String? {
+        switch inputState {
+        case .active: return "Caps Lock　短押しで切替"
+        case .permissionRequired, .unavailable: return "Caps Lock　少し長めに押して切替"
+        case .inactive: return nil
+        }
+    }
+
+    /// Recheck the optional input permission when the menu is opened.
+    /// Never continuously scan keyboards while waiting for the user.
+    func retryInput() {
+        guard case .linked(_, true) = mode, filter.isActive, let input else { return }
+        let previous = input.state
+        input.start()
+        if input.state != previous { apply(mode, force: true) }
+    }
 
     var interval: TimeInterval? {
         guard case .linked(_, true) = mode else { return nil }
+        if pendingModifier { return 0.15 }
         switch status {
         case .ready: return 1
         case .verifying: return 0.1
@@ -137,23 +180,32 @@ final class CapsLockLink {
         }
         let previous = mode
         mode = next
+        pendingModifier = false
         verificationAttempts = 0
         let wasRunning = !waitingForPermission
         waitingForPermission = false
         switch next {
         case .disabled, .suspended:
+            stopInput()
             if wasRunning, case .linked = previous { releaseKeyboard() }
             filter.stop()
             status = .idle
         case let .linked(on, acceptingKey):
             filter.start(prompt: prompt)
             guard filter.isActive else {
+                stopInput()
                 // Never switch the user's typing to uppercase while waiting
                 // for permission, or leave our latch on if permission is lost.
                 if wasRunning, case .linked = previous { releaseKeyboard() }
                 waitingForPermission = true
                 status = .idle
                 return
+            }
+            if acceptingKey {
+                input?.start()
+                if inputState != .active { receivedPress = false }
+            } else {
+                stopInput()
             }
             defer {
                 if !acceptingKey {
@@ -162,7 +214,7 @@ final class CapsLockLink {
                 }
             }
             guard let current = device.read() else {
-                if !on && directLight { _ = lamp?.setLight(false) }
+                directLight = lamp?.setLight(on) == true
                 status = .unavailable
                 return
             }
@@ -180,10 +232,17 @@ final class CapsLockLink {
         }
     }
 
+    private func stopInput() {
+        input?.stop()
+        receivedPress = false
+    }
+
     /// Called by a small dedicated timer. In steady state this is a single
     /// read, without any display, battery, shell command or defaults access.
-    func poll(allowActivation: Bool = true) -> Bool? {
+    func poll(keyEvent: Bool = false, allowActivation: Bool = true) -> Bool? {
         guard case let .linked(on, true) = mode else { return nil }
+        let awaitingPress = pendingModifier
+        pendingModifier = false
         if !filter.isActive || waitingForPermission || status.warning != nil {
             apply(mode, force: true)
             return nil
@@ -199,6 +258,21 @@ final class CapsLockLink {
             return nil
         }
         guard status == .ready else { return nil }
+        // An exclusive remapper can leave the device open but forward only
+        // virtual Caps Lock events. Let an actual down report arrive first.
+        // A timer-only state change never starts this fallback.
+        let unconfirmed = inputState == .active && !receivedPress && onTestSignal == nil
+        if unconfirmed && keyEvent {
+            pendingModifier = true
+            return nil
+        }
+        if onTestSignal != nil || (inputState == .active && !(unconfirmed && awaitingPress)) {
+            // A long hold can change the OS latch after the physical down
+            // already toggled benihime. Repair the light without toggling.
+            onTestSignal?(.latch)
+            apply(mode, force: true)
+            return nil
+        }
         let next = !on
         if next && !allowActivation {
             // A late system change or keyboard reconnection after auto-off

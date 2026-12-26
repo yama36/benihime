@@ -65,6 +65,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusItem = item
         item.menu = makeMenu(for: item.button)
         capsLock.onChange = { [weak self] keyEvent in self?.checkCapsLock(keyEvent: keyEvent) }
+        capsLock.onPress = { [weak self] in
+            guard let self else { return }
+            // Use the latest request, including a change still in flight.
+            self.acceptCapsLock(!self.preferences.awake)
+        }
         updater.canInstall = { [weak self] in
             guard let self else { return false }
             return !self.quitting && self.sessionActive && !self.sleeping && self.test == nil && self.pendingSleep == nil
@@ -160,17 +165,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func checkCapsLock(keyEvent: Bool) {
         guard !quitting, !sleeping, sessionActive, pendingSleep == nil else { return }
         let warning = capsLock.warning
-        if let enabled = capsLock.poll(allowActivation: keyEvent || preferences.stopReason == nil) {
-            // A lid notification can arrive after a modifier-state change.
-            let closed = ClamshellStateReader.isClosed()
-            if closed == false {
-                setAwake(enabled)
-            } else {
-                syncCapsLock(closed: closed, force: true)
-            }
+        if let enabled = capsLock.poll(keyEvent: keyEvent, allowActivation: keyEvent || preferences.stopReason == nil) {
+            acceptCapsLock(enabled)
         }
         scheduleCapsTimer()
         if warning != capsLock.warning { updateIcon() }
+    }
+
+    private func acceptCapsLock(_ enabled: Bool) {
+        guard !quitting, !sleeping, sessionActive, pendingSleep == nil else { return }
+        // A lid notification can arrive after a keyboard event.
+        let closed = ClamshellStateReader.isClosed()
+        if closed == false {
+            setAwake(enabled)
+        } else {
+            syncCapsLock(closed: closed, force: true)
+        }
     }
 
     @objc private func toggleCapsLockLink() {
@@ -186,6 +196,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
            let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
             NSWorkspace.shared.open(page)
         }
+        updateIcon()
+    }
+
+    @objc private func enableShortPress() {
+        guard capsLock.inputState == .permissionRequired else { return }
+        let dialog = NSAlert()
+        dialog.messageText = "Caps Lock の短押しを使いますか？"
+        dialog.informativeText = "macOS の「入力監視」で benihime を許可すると、内蔵キーボードの Caps Lock を押した瞬間に切り替わります。紅姫はこのキーだけを検知し、入力した文字を記録・送信しません。許可後は「紅」を開き直してください。"
+        dialog.addButton(withTitle: "入力監視設定を開く")
+        dialog.addButton(withTitle: "キャンセル").keyEquivalent = "\u{1b}"
+        guard dialog.runModal() == .alertFirstButtonReturn else { return }
+        BuiltInCapsLockInput.requestAccess()
+        capsLock.retryInput()
+        if capsLock.inputState == .permissionRequired,
+           let page = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent") {
+            NSWorkspace.shared.open(page)
+        }
+        scheduleCapsTimer()
+        updateIcon()
+    }
+
+    @objc private func checkCapsLockInput() {
+        guard !quitting, !sleeping, sessionActive, pendingSleep == nil,
+              ClamshellStateReader.isClosed() == false, capsLock.inputDescription != nil else { return }
+        CapsLockCheck(input: capsLock.inputState, hints: .current()).run(link: capsLock)
+        // A delayed OS modifier change during the check must not escape
+        // as a new request. Resync to the current (possibly auto-OFF) state.
+        syncCapsLock(closed: ClamshellStateReader.isClosed(), force: true)
         updateIcon()
     }
 
@@ -390,6 +428,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
+        let previous = capsLock.inputState
+        capsLock.retryInput()
+        if previous != capsLock.inputState, statusItem != nil {
+            scheduleCapsTimer()
+            updateIcon()
+        }
         menu.removeAllItems()
         @discardableResult
         func add(_ title: String, action: Selector? = nil, symbol: String? = nil) -> NSMenuItem {
@@ -425,6 +469,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         link.toolTip = "点灯で ON、消灯で OFF。英字の大文字には Shift を使います。"
         if capsLock.permissionRequired {
             add("アクセシビリティ設定を開く…", action: #selector(openAccessibility), symbol: "accessibility")
+        } else if let description = capsLock.inputDescription {
+            add(description, symbol: "capslock")
+            add("Caps Lock の動作確認…", action: #selector(checkCapsLockInput), symbol: "keyboard")
+            if capsLock.inputState == .permissionRequired {
+                add("短押しを有効にする…", action: #selector(enableShortPress), symbol: "hand.tap")
+            }
         }
         let virtual = add("仮想画面を維持し、閉じたら内蔵画面を消す", action: #selector(toggleDisplay))
         virtual.state = preferences.virtualDisplay ? .on : .off
