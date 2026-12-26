@@ -86,7 +86,8 @@ struct UpdateTests {
             let other = dir.appendingPathComponent("link.benihimeupdate")
             try FileManager.default.createSymbolicLink(at: other, withDestinationURL: source)
             #expect(throws: UpdateError.file) { try VerifiedUpdate.read(other) }
-            #expect(throws: UpdateError.file) { try VerifiedUpdate.read(UpdateSource.browserURL) }
+            let remote = try #require(URL(string: "https://example.invalid/file.benihimeupdate"))
+            #expect(throws: UpdateError.file) { try VerifiedUpdate.read(remote) }
             #expect(throws: UpdateError.file) { try VerifiedUpdate.read(dir) }
             let handle = try FileHandle(forWritingTo: source)
             try handle.truncate(atOffset: UInt64(VerifiedUpdate.maxBytes + 1))

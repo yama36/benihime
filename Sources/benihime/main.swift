@@ -2,12 +2,37 @@ import AppKit
 import BenihimeCore
 
 let options = CommandLine.arguments.dropFirst().filter { !$0.hasPrefix("-psn_") }
+// The bundled uninstaller runs this as the console user, never as root.
+if options == ["--forget-update-access"] {
+    guard getuid() != 0, geteuid() == getuid() else { exit(1) }
+    do {
+        try UpdateAccess().remove()
+        exit(0)
+    } catch {
+        fputs(UpdateError.keychain.localizedDescription + "\n", stderr)
+        exit(1)
+    }
+}
+
 // Diagnostics exercise the same verifier as the menu without launching
 // the app, installing a package or making power / keyboard changes.
-if options == ["--check-update"] || (options.count == 2 && options.first == "--verify-update") {
+if options == ["--check-update"] {
+    Task.detached {
+        do {
+            guard case let .downloaded(update) = try await UpdateAccess().check(installed: nil)
+            else { throw UpdateError.release }
+            print("Verified benihime \(update.version) (\(update.package.count) bytes)")
+            exit(0)
+        } catch {
+            fputs((error as? UpdateError ?? .network).localizedDescription + "\n", stderr)
+            exit(1)
+        }
+    }
+    dispatchMain()
+}
+if options.count == 2 && options.first == "--verify-update" {
     do {
-        let update = try options.count == 1 ? UpdateSource.latest() :
-            VerifiedUpdate(file: URL(fileURLWithPath: options[1]))
+        let update = try VerifiedUpdate(file: URL(fileURLWithPath: options[1]))
         print("Verified benihime \(update.version) (\(update.package.count) bytes)")
         exit(0)
     } catch {
@@ -34,7 +59,14 @@ if options == ["--status"] {
 }
 let restoring = options == ["--restore-brightness"]
 if !options.isEmpty && !restoring {
-    print("使い方  benihime [--status | --restore-brightness | --check-update | --verify-update FILE]\n--status  設定や画面を変更せずに動作環境を確認します。\n--restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。\n--check-update  最新の更新ファイルを取得して検証します。\n--verify-update FILE  ローカルの更新ファイルを検証します。")
+    print("""
+    使い方  benihime [--status | --restore-brightness | --check-update | --verify-update FILE | --forget-update-access]
+    --status  設定や画面を変更せずに動作環境を確認します。
+    --restore-brightness  終了後、蓋を開けた状態で内蔵画面の輝度を復旧します。
+    --check-update  最新の更新ファイルを取得して検証します。
+    --verify-update FILE  ローカルの更新ファイルを検証します。
+    --forget-update-access  この Mac に保存した紅姫の更新用トークンを削除します。
+    """)
     exit(options == ["--help"] || options == ["-h"] ? 0 : 64)
 }
 guard getuid() != 0, geteuid() != 0, SleepStateReader.hasInternalBattery() else {

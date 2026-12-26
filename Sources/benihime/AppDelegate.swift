@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private weak var powerAction: NSMenuItem?
     private let updater = AppUpdater()
     private weak var updateItem: NSMenuItem?
+    private weak var connectionItem: NSMenuItem?
     private let capsLock: CapsLockLink
     private var capsTimer: Timer?
     private var sleeping = false
@@ -368,6 +369,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         guard !quitting else { return false }
         sender.activate()
+        if updater.reveal() { return false }
         if let window = settingsWindow, window.isVisible {
             window.makeKeyAndOrderFront(nil)
         } else {
@@ -385,6 +387,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if !quitting {
             quitting = true
+            updater.close()
             capsTimer?.invalidate()
             capsTimer = nil
             capsLock.apply(.disabled)
@@ -488,10 +491,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         check.isEnabled = !quitting && (test != nil || (canUseDisplay && display.state.ready))
         add("使い方と復旧手順", action: #selector(showGuide), symbol: "questionmark.circle")
         updateItem = add("", action: #selector(checkForUpdates), symbol: "arrow.down.circle")
-        updateCheckItem()
         let local = add("更新ファイルを開く…", action: #selector(selectUpdate), symbol: "folder")
         local.keyEquivalentModifierMask = .option
         local.isAlternate = true
+        connectionItem = add("アップデートの接続設定…", action: #selector(configureUpdates), symbol: "lock")
+        updateCheckItem()
         menu.addItem(.separator())
         add("スリープを戻して終了", action: #selector(quit), symbol: "power").keyEquivalent = "q"
     }
@@ -509,10 +513,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func updateCheckItem() {
         updateItem?.title = updater.checking ? "アップデートを確認中…" : "アップデートを確認…"
         updateItem?.isEnabled = !updater.checking && !quitting && pendingSleep == nil
-        updateItem?.toolTip = "Option キーを押すと、受け取った更新ファイルを選べます。"
+        connectionItem?.isEnabled = !updater.checking && !quitting && pendingSleep == nil
+        updateItem?.toolTip = "新版を紅姫で取得します。Option キーを押すと手元の更新ファイルを選べます。"
     }
 
     @objc private func checkForUpdates() { updater.check() }
+    @objc private func configureUpdates() { updater.configure() }
     @objc private func selectUpdate() { updater.chooseFile() }
 
     @objc private func togglePower() { setAwake(!preferences.awake) }

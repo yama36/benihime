@@ -71,6 +71,11 @@ fake_restore() {
     [[ ! -e "$LAB/restore-ignored" ]] || return 0
     /bin/mv "$LAB/SavedPanelBrightness" "$LAB/restored"
 }
+fake_forget() {
+    [[ $# == 1 && "$1" == --forget-update-access && ! -e "$LAB/rules/benihime" ]] || exit 100
+    [[ ! -e "$LAB/locked" ]] || return 101
+    /bin/rm -f "$LAB/update-token"
+}
 fake_defaults() {
     case "$1" in
         read) [[ -e "$LAB/$3" ]] || return 1; /bin/cat "$LAB/$3" ;;
@@ -101,6 +106,7 @@ def run_tests(lab, packed=None):
             "/usr/bin/sudo ": "fake_admin ",
             "/usr/bin/defaults ": "fake_defaults ",
             '"$app/Contents/MacOS/benihime" --restore-brightness': "fake_restore --restore-brightness",
+            '"$app/Contents/MacOS/benihime" --forget-update-access': "fake_forget --forget-update-access",
             "/usr/bin/pgrep ": "/usr/bin/false ",
             "/usr/bin/pmset ": "fake_power ",
             "/usr/sbin/ioreg ": "fake_registry ",
@@ -124,7 +130,7 @@ def run_tests(lab, packed=None):
             text = text.replace(old, new)
         for forbidden in ["/usr/bin/sudo ", "/usr/bin/pmset ", "/bin/launchctl ", "/private/etc/sudoers.d/",
                           "/Library/PrivilegedHelperTools/", "/usr/bin/defaults ", "/usr/sbin/chown ",
-                          "/private/var/tmp/", '"$app/Contents/MacOS/benihime" --restore-brightness']:
+                          "/private/var/tmp/", '"$app/Contents/MacOS/benihime" --']:
             assert forbidden not in text
         return FAKES + text
 
@@ -155,6 +161,7 @@ def run_tests(lab, packed=None):
     helper = lab / "helpers/benihime-pmset"
     rule = lab / "rules/benihime"
     sleep = lab / "sleep"
+    token = lab / "update-token"
     files = [app, agent, helper, rule, lab / "running"]
     sleep.write_text("0\n")
     (lab / "desktop").touch()
@@ -176,6 +183,7 @@ def run_tests(lab, packed=None):
     assert rule.stat().st_mode & 0o777 == 0o440
     assert helper.stat().st_mode & 0o777 == 0o755
 
+    token.touch()
     (lab / "stop-during-install").touch()
     run()
     assert all(path.exists() for path in files)
@@ -199,10 +207,19 @@ def run_tests(lab, packed=None):
         assert "輝度" in run(action="uninstall", succeeds=False)
         assert app.exists() and backup.exists() and rule.exists() and helper.exists()
         (lab / mode).unlink()
+    assert token.exists()
     run(action="uninstall")
+    assert not token.exists()
     assert not backup.exists() and (lab / "restored").read_text() == "0.625"
     assert not any(path.exists() for path in files)
     run(action="uninstall")
+    run()
+    (lab / "locked").touch()
+    token.touch()
+    assert "更新用トークンを削除できません" in run("uninstall")
+    assert token.exists() and not any(path.exists() for path in files)
+    (lab / "locked").unlink()
+    token.unlink()
     if packed:
         # Simulate the entire Installer script, including fail-closed checks,
         # the root/user hand-off, an update and failure restoration.
@@ -223,6 +240,7 @@ def run_tests(lab, packed=None):
         run("package")
         assert all(path.exists() for path in files)
         assert sleep.read_text().strip() == "1"
+        token.touch()
         run("package")
         assert sleep.read_text().strip() == "1"
         (lab / "Awake").write_text("0\n")
@@ -238,7 +256,9 @@ def run_tests(lab, packed=None):
         run("package")
         assert all(path.exists() for path in files)
         (lab / "pkg-only").unlink()
+        assert token.exists()
         run("uninstall")
+        assert not token.exists()
         assert not any(path.exists() for path in files)
         print("OK  expanded package, system disk, laptop, first run, ON/OFF updates, rollback and uninstall")
     app.symlink_to(home)

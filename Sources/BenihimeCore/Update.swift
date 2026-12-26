@@ -24,10 +24,16 @@ public struct ReleaseVersion: Comparable, CustomStringConvertible, Sendable {
 
 public enum UpdateError: LocalizedError {
     case github, key, file, signature, product, version, installer
+    case credentials, keychain, network, limit, release
 
     public var errorDescription: String? {
         switch self {
-        case .github: return "非公開リポジトリから取得できません。GitHub へのログインと接続を確認してください。"
+        case .github: return "GitHub CLI で非公開の配布先に接続できません。通信環境を確認するか、紅姫に読み取り用トークンを登録してください。"
+        case .credentials: return "GitHub の認証を確認してください。yama36/benihime の Contents を読み取れる有効なトークンが必要です。"
+        case .keychain: return "この Mac のキーチェーンにアクセスできませんでした。ロックを解除し、紅姫のアクセスを許可してから再試行してください。"
+        case .network: return "配布先に接続できません。ネットワークを確認してもう一度お試しください。"
+        case .limit: return "GitHub の利用制限に達しました。時間をおいて再試行してください。"
+        case .release: return "配布情報と更新ファイルが一致しません。インストールを中止しました。"
         case .key: return "アプリ内の更新用公開鍵を読み取れません。"
         case .file: return "更新ファイルを読み取れません。ダウンロードが終わってからもう一度お試しください。"
         case .signature: return "更新ファイルの署名が一致しません。インストールを中止しました。"
@@ -80,12 +86,16 @@ public struct VerifiedUpdate: Sendable {
         return data
     }
 
-    public init(file: URL, bundle: Bundle = .main) throws {
+    static func publicKey(in bundle: Bundle) throws -> Data {
         guard let url = bundle.url(forResource: "UpdatePublicKey", withExtension: nil),
               let text = try? String(contentsOf: url, encoding: .utf8),
               let key = Data(base64Encoded: text.trimmingCharacters(in: .whitespacesAndNewlines))
         else { throw UpdateError.key }
-        try self.init(data: Self.read(file), key: key)
+        return key
+    }
+
+    public init(file: URL, bundle: Bundle = .main) throws {
+        try self.init(data: Self.read(file), key: Self.publicKey(in: bundle))
     }
 
     public func stage(after installed: ReleaseVersion, in directory: URL) throws -> URL {
@@ -97,14 +107,10 @@ public struct VerifiedUpdate: Sendable {
     }
 }
 
-public enum UpdateSource {
-    public static let repository = "github.com/yama36/benihime"
-    public static let filename = "benihime.benihimeupdate"
-    public static let browserURL = URL(string: "https://\(repository)/releases/latest/download/\(filename)")!
-
-    /// gh reads its own existing credentials. The app doesn't ask for a
-    /// token, open a shell, run in a repository or save any command output.
-    public static func latest(bundle: Bundle = .main) throws -> VerifiedUpdate {
+/// Run gh with its existing login. No secrets in arguments, environment,
+/// shell commands or captured diagnostics. Use the exact same API as HTTPS.
+struct UpdateCLI: UpdateTransport {
+    func fetch(_ endpoint: UpdateEndpoint) async throws -> Data {
         let manager = FileManager.default
         let local = manager.homeDirectoryForCurrentUser.appendingPathComponent(".local/bin/gh").path
         guard let gh = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh", local]
@@ -113,12 +119,15 @@ public enum UpdateSource {
         try manager.createDirectory(at: folder, withIntermediateDirectories: false,
                                     attributes: [.posixPermissions: 0o700])
         defer { try? manager.removeItem(at: folder) }
-        let file = folder.appendingPathComponent(filename)
+        let file = folder.appendingPathComponent("response")
+        guard manager.createFile(atPath: file.path, contents: nil, attributes: [.posixPermissions: 0o600]),
+              let output = try? FileHandle(forWritingTo: file) else { throw UpdateError.file }
+        defer { try? output.close() }
         let process = Process()
         process.currentDirectoryURL = folder
         process.executableURL = URL(fileURLWithPath: gh)
-        process.arguments = ["release", "download", "--repo", repository, "--pattern", filename,
-                             "--output", file.path]
+        process.arguments = ["api", "--hostname", "github.com", "--method", "GET", endpoint.path,
+                             "-H", "Accept: " + endpoint.accept, "-H", "X-GitHub-Api-Version: " + UpdateEndpoint.apiVersion]
         process.environment = [
             "HOME": manager.homeDirectoryForCurrentUser.path,
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin:/opt/homebrew/bin:/usr/local/bin",
@@ -126,19 +135,29 @@ public enum UpdateSource {
             "GH_HOST": "github.com", "LANG": "en_US.UTF-8"
         ]
         process.standardInput = FileHandle.nullDevice
-        process.standardOutput = FileHandle.nullDevice
+        process.standardOutput = output
         process.standardError = FileHandle.nullDevice
-        let finished = DispatchSemaphore(value: 0)
-        process.terminationHandler = { _ in finished.signal() }
         do { try process.run() } catch { throw UpdateError.github }
-        if finished.wait(timeout: .now() + 30) == .timedOut {
-            process.terminate()
-            if finished.wait(timeout: .now() + 2) == .timedOut, process.isRunning {
-                kill(process.processIdentifier, SIGKILL)
+        let deadline = DispatchTime.now() + 30
+        do {
+            while process.isRunning {
+                guard try output.offset() <= UInt64(endpoint.limit) else { throw UpdateError.file }
+                guard DispatchTime.now() < deadline else { throw UpdateError.network }
+                try await Task.sleep(for: .milliseconds(100))
             }
-            throw UpdateError.github
+        } catch {
+            if process.isRunning {
+                process.terminate()
+                await Task.detached {
+                    for _ in 0..<20 where process.isRunning { try? await Task.sleep(for: .milliseconds(100)) }
+                    if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+                }.value
+            }
+            throw error
         }
+        try Task.checkCancellation()
         guard process.terminationStatus == 0 else { throw UpdateError.github }
-        return try VerifiedUpdate(file: file, bundle: bundle)
+        guard try output.offset() <= UInt64(endpoint.limit) else { throw UpdateError.file }
+        return try Data(contentsOf: file)
     }
 }

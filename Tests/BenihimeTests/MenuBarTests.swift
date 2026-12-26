@@ -82,6 +82,7 @@ struct MenuBarTests {
         _ = try action("持ち運び前にスリープ…", "prepareForTravel")
         _ = try action("使い方と復旧手順", "showGuide")
         _ = try action("アップデートを確認…", "checkForUpdates")
+        _ = try action("アップデートの接続設定…", "configureUpdates")
         let update = try action("更新ファイルを開く…", "selectUpdate")
         #expect(update.isAlternate && update.keyEquivalentModifierMask == .option)
         let quit = try action("スリープを戻して終了", "quit")

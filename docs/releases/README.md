@@ -28,4 +28,6 @@ dist/benihime.app/Contents/MacOS/benihime --verify-update dist/benihime.benihime
 dist/benihime.app/Contents/MacOS/benihime --check-update
 ```
 
-[GitHub CLI のダウンロード機能](https://cli.github.com/manual/gh_release_download)が使えない場合は、[最新ファイルへの固定リンク](https://docs.github.com/en/repositories/releasing-projects-on-github/linking-to-releases)を既定のブラウザで開きます。GitHub の認証情報はブラウザまたは GitHub CLI で管理します。
+1.4.0 以降は、紅姫専用のトークンを登録済みなら GitHub API に直接接続し、未登録なら [GitHub CLI](https://cli.github.com/manual/gh_api) のログインを使います。[最新の正式版](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)のタグと[更新ファイル](https://docs.github.com/en/rest/releases/assets#get-a-release-asset)の版番号が一致する必要があります。ダウンロード先は固定のリポジトリです。トークンを配布物や環境変数に埋め込まないでください。
+
+通常のチェックは同じ版や旧版のファイルを取得しません。`--check-update` と接続設定の「確認して保存」は同じ版でもダウンロードして署名まで検証します。旧版のアプリでも `--verify-update` を実行し、更新署名との互換性を確認します。
