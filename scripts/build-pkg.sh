@@ -29,6 +29,9 @@ bundle="$stage/scripts/bundle"
 component="$stage/expanded/benihime.pkg"
 packed="$component/Scripts"
 [[ "$(/usr/bin/xmllint --xpath 'string(/pkg-info/@auth)' "$component/PackageInfo")" == root ]]
+identifier="$(/usr/bin/plutil -extract CFBundleIdentifier raw -o - "$packed/bundle/dist/benihime.app/Contents/Info.plist")"
+[[ "$(/usr/bin/xmllint --xpath 'count(/installer-gui-script/pkg-ref/must-close/app)' "$stage/expanded/Distribution")" == 1 ]]
+[[ "$(/usr/bin/xmllint --xpath 'string(/installer-gui-script/pkg-ref[@id="com.github.yama36.benihime.installer"]/must-close/app/@id)' "$stage/expanded/Distribution")" == "$identifier" ]]
 [[ -x "$packed/postinstall" && -x "$packed/bundle/dist/benihime-pmset" ]]
 /usr/bin/cmp resources/installer/postinstall "$packed/postinstall"
 for file in install.sh session.zsh privileged.zsh; do

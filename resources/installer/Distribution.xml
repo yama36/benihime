@@ -13,4 +13,7 @@
         <pkg-ref id="com.github.yama36.benihime.installer"/>
     </choice>
     <pkg-ref id="com.github.yama36.benihime.installer" version="__VERSION__" onConclusion="none">#benihime.pkg</pkg-ref>
+    <pkg-ref id="com.github.yama36.benihime.installer">
+        <must-close><app id="com.github.yama36.benihime"/></must-close>
+    </pkg-ref>
 </installer-gui-script>

@@ -39,23 +39,47 @@ fake_registry() {
     if [[ "$(<"$LAB/sleep")" == 1 ]]; then print '"SleepDisabled" = Yes'
     else print '"SleepDisabled" = No'; fi
 }
+fake_pgrep() {
+    [[ "$*" == "-U $UID -x Capsomnia" ]] && return 1
+    [[ "$*" == "-U $UID -x benihime" ]] || exit 111
+    [[ ! -e "$LAB/lookup-error" ]] || return 2
+    [[ -f "$LAB/manual" ]] || return 1
+    if [[ -f "$LAB/quitting" ]]; then
+        # Completion comes later than the request. The caller must wait.
+        /bin/rm -f "$LAB/quitting" "$LAB/manual"
+    fi
+    return 0
+}
+fake_quit() {
+    [[ "$1" == --request-update-quit && -f "$LAB/manual" && -x "$quit_tool" ]] || exit 112
+    [[ "$quit_tool" == "$stage/benihime.app/Contents/MacOS/benihime" ]] || exit 113
+    print 1 >> "$LAB/quit-requests"
+    [[ ! -f "$LAB/decline" ]] || return 1
+    touch "$LAB/quitting"
+}
 fake_agent() {
     case "$1" in
         print)
             if [[ "$2" == "gui/$UID" ]]; then return 0; fi
             [[ -f "$LAB/running" ]] || return 1
+            if [[ -f "$LAB/short-lived" ]]; then /bin/rm -f "$LAB/running"; fi
             print "state = running" ;;
         bootstrap)
             [[ ! -e "$LAB/no-start" ]] || return 92
+            [[ ! -e "$LAB/manual" ]] || return 114
             [[ -f "$3" && -f "$LAB/rules/benihime" ]] || return 93
             [[ "$(<"$LAB/sleep")" == 0 ]] || return 94
             touch "$LAB/running"
             local enabled=0
             if [[ -f "$LAB/unexpected-on" ]]; then enabled=1; fi
-            print "$enabled" > "$LAB/Awake"
+            if [[ -f "$LAB/no-preference" ]]; then /bin/rm -f "$LAB/Awake"
+            else print "$enabled" > "$LAB/Awake"; fi
             print "$enabled" > "$LAB/sleep"
             print "$enabled" > "$LAB/ManagedSleepDisabled" ;;
-        bootout) /bin/rm -f "$LAB/running" ;;
+        bootout)
+            if [[ -f "$LAB/bootout-refused" ]]; then return 115; fi
+            /bin/rm -f "$LAB/running"
+            if [[ -f "$LAB/exit-race" ]]; then return 3; fi ;;
         enable) ;;
         *) exit 94 ;;
     esac
@@ -102,7 +126,8 @@ def run_tests(lab, packed=None):
             "/usr/bin/defaults ": "fake_defaults ",
             '"$app/Contents/MacOS/benihime" --restore-brightness': "fake_restore --restore-brightness",
             '"$app/Contents/MacOS/benihime" --forget-update-access': "fake_forget --forget-update-access",
-            "/usr/bin/pgrep ": "/usr/bin/false ",
+            '"$quit_tool" --request-update-quit': "fake_quit --request-update-quit",
+            "/usr/bin/pgrep ": "fake_pgrep ",
             "/usr/bin/pmset ": "fake_power ",
             "/usr/sbin/ioreg ": "fake_registry ",
             "/bin/launchctl ": "fake_agent ",
@@ -120,12 +145,14 @@ def run_tests(lab, packed=None):
             "$EUID == 0": "$EUID != 0",
             "/usr/sbin/visudo -c -q": '[[ ! -e "$LAB/bad-config" ]]',
             "/bin/sleep 0.5": ":",
+            "/bin/sleep 0.2": ":",
         }
         for old, new in substitutions.items():
             text = text.replace(old, new)
         for forbidden in ["/usr/bin/sudo ", "/usr/bin/pmset ", "/bin/launchctl ", "/private/etc/sudoers.d/",
                           "/Library/PrivilegedHelperTools/", "/usr/bin/defaults ", "/usr/sbin/chown ",
-                          "/private/var/tmp/", '"$app/Contents/MacOS/benihime" --']:
+                          "/private/var/tmp/", '"$app/Contents/MacOS/benihime" --', '"$quit_tool" --',
+                          "/usr/bin/pgrep "]:
             assert forbidden not in text
         return FAKES + text
 
@@ -168,6 +195,53 @@ def run_tests(lab, packed=None):
         assert all(path.exists() for path in files)
         assert all(path.read_text().strip() == "0" for path in power_files)
 
+    def test_handoff(action):
+        manual = lab / "manual"
+        requests = lab / "quit-requests"
+        running = lab / "running"
+        assert not requests.exists()
+        # A manual launch from Finder can outlive the login job.
+        running.unlink()
+        manual.touch()
+        simulate_on()
+        run(action)
+        check_launched_off()
+        assert not manual.exists() and requests.read_text().splitlines() == ["1"]
+        # A denied or unconfirmed exit must leave all old files in place.
+        manual.touch()
+        (lab / "decline").touch()
+        protected = [helper, rule, agent, app / "Contents/MacOS/benihime"]
+        before = [file.read_bytes() for file in protected]
+        assert "スリープを戻して終了" in run(action, False)
+        assert [file.read_bytes() for file in protected] == before
+        assert manual.exists() and requests.read_text().splitlines() == ["1", "1"]
+        (lab / "decline").unlink()
+        (lab / "lookup-error").touch()
+        assert "終了を確認できない" in run(action, False)
+        assert manual.exists() and [file.read_bytes() for file in protected] == before
+        (lab / "lookup-error").unlink()
+        manual.unlink()
+        requests.unlink()
+        (lab / "no-preference").touch()
+        run(action)
+        assert running.exists() and not (lab / "Awake").exists() and sleep.read_text().strip() == "0"
+        (lab / "no-preference").unlink()
+        (lab / "bootout-refused").touch()
+        assert "ログイン起動を停止" in run(action, False)
+        assert running.exists()
+        (lab / "bootout-refused").unlink()
+        (lab / "exit-race").touch()
+        run(action)
+        (lab / "exit-race").unlink()
+        check_launched_off()
+        (lab / "short-lived").touch()
+        assert "起動後の SleepDisabled" in run(action, False)
+        (lab / "short-lived").unlink()
+        run(action)
+        check_launched_off()
+        assert not requests.exists()
+        print("OK ", action, "manual quit, refusal, delayed exit, missing preference, bootout race and unstable startup")
+
     sleep.write_text("0\n")
     (lab / "desktop").touch()
     assert "MacBook" in run(succeeds=False)
@@ -188,6 +262,7 @@ def run_tests(lab, packed=None):
     run()
     check_launched_off()
     (lab / "unset").unlink()
+    test_handoff("install")
     assert rule.stat().st_mode & 0o777 == 0o440
     assert helper.stat().st_mode & 0o777 == 0o755
 
@@ -245,6 +320,7 @@ def run_tests(lab, packed=None):
         (lab / "no-start").unlink()
         run("package")
         check_launched_off()
+        test_handoff("package")
         token.touch()
         simulate_on()
         run("package")

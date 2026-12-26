@@ -200,7 +200,7 @@ benihime</a>
 </aside>
 <div class="section" id="install">
 <h2>MacBook に導入する</h2>
-<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.6.0-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
+<p>Apple シリコンの MacBook で作業を保存し、蓋を開けたまま Capsomnia などのスリープ制御アプリを終了します。初回は <code>benihime-1.6.1-MacBook.pkg</code> をダブルクリックし、画面に従って管理者認証を行います。旧版の削除は不要です。導入済みなら<a href="#updates">「紅」からの更新手順</a>を確認してください。</p>
 <p class="small">この個人用パッケージは Developer ID 署名・公証を受けていません。警告が出たら<a href="https://support.apple.com/ja-jp/102445" target="_blank" rel="noopener noreferrer">Apple の案内</a>を確認してください。入手元やファイルの一致を確認できない場合は導入を中止してください。</p>
 <div class="cols">
 <div class="card"><h3><span class="step">01</span>画面右上の <span class="menu-mark"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.4" fill="currentColor"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2.2 2.2M17.8 17.8 20 20M4 20l2.2-2.2M17.8 6.2 20 4"/></svg>紅</span> をクリック</h3><p>「スリープ防止」を選ぶたびに ON／OFF が切り替わります。太陽は ON、月は OFF です。「！」が出たら<a href="#warning">警告の対処手順</a>を確認します。</p></div>
@@ -245,7 +245,10 @@ benihime</a>
 </details>
 <details class="details" id="updates"><summary>「紅」からアップデートする</summary>
 <p><strong>「紅」→「アップデートを確認…」</strong>を選びます。1.5.0 からは GitHub のログイン、トークン、接続設定が不要です。新版があれば紅姫がダウンロードして署名を確認します。ブラウザを開く必要はありません。</p>
-<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。<strong>更新後はスリープ防止が OFF で起動します。</strong> 専用キー、仮想画面の利用、自動 OFF の設定は残ります。更新後に「！」が出たら<a href="#warning">警告の対処手順</a>を確認してください。</p>
+<p>作業を保存し、蓋を開けたまま<strong>「アップデートする」</strong>を押します。macOS の標準インストーラで管理者認証します。benihime の終了を求められたら、終了して続けてください。<strong>更新後はスリープ防止が OFF で起動します。</strong> 専用キー、仮想画面の利用、自動 OFF の設定は残ります。更新後に「！」が出たら<a href="#warning">警告の対処手順</a>を確認してください。</p>
+<h3>管理者認証のあとに失敗したら</h3>
+<p>失敗したインストーラを閉じ、もう一度「紅」から更新を確認します。新しいインストーラが開いても「紅」が残っている場合は、管理者認証の前に<strong>「紅」→「スリープを戻して終了」</strong>を選び、インストールを続けます。旧版の削除は不要です。</p>
+<p>再度失敗したら、インストーラを閉じる前に ⌘L でログを開き、benihime を含むエラーを確認してください。</p>
 <h3>旧版で接続設定を求められたら</h3>
 <p>1.3.0〜1.4.0 では、設定画面を閉じ、受け取った <code>.benihimeupdate</code> を一度開きます。Option を押しながら「紅」→「更新ファイルを開く…」でも選べます。1.2.1 以前からの更新には初回用のパッケージを使います。</p>
 <p class="small">1.4.0 で保存したトークンは今後の更新に使いません。必要なら、Option を押しながら「紅」→「旧版の更新用トークンを削除…」でこの Mac から削除できます。GitHub 側のトークンは失効しません。</p>
@@ -337,7 +340,7 @@ pmset -g | grep SleepDisabled</pre><button class="copy">コピー</button></div>
 </div>
 </section>
 </main>
-<footer class="wrap small"><span>benihime &nbsp; 1.6.0 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
+<footer class="wrap small"><span>benihime &nbsp; 1.6.1 &nbsp; · &nbsp; MacBook 用</span><span><a href="https://github.com/yama36/benihime" target="_blank" rel="noopener noreferrer">GitHub リポジトリ ↗</a>　<a href="https://github.com/fuji-mak/Capsomnia" target="_blank" rel="noopener noreferrer">Capsomnia / MIT ↗</a></span></footer>
 <script id="evaluate">
 "use strict";
 function checkRecording(data, session, frames, clicks) {

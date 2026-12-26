@@ -8,7 +8,7 @@ helper=/Library/PrivilegedHelperTools/benihime-pmset
 state_dir="$HOME/Library/Application Support/benihime"
 log_dir="$HOME/Library/Logs/benihime"
 
-fail() { print -ru2 -- "$1"; exit 1; }
+fail() { print -ru2 -- "[benihime] $1"; exit 1; }
 
 check_user() {
     [[ $EUID != 0 && $EUID == $UID && "$HOME" == /* && "$HOME" != / ]] ||
@@ -72,13 +72,27 @@ make_agent() {
 
 stop_and_restore() {
     if /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
-        /bin/launchctl bootout "$domain/$label"
+        # Installer may already have closed the agent between the two calls.
+        if ! /bin/launchctl bootout "$domain/$label" &&
+           /bin/launchctl print "$domain/$label" >/dev/null 2>&1; then
+            fail "ログイン起動を停止できません。「紅」から終了して再試行してください。"
+        fi
     fi
-    # Never kill a process by name. Wait for launchd to finish the normal
-    # shutdown, or let the user quit a manually launched instance.
-    local tries=0
-    while /usr/bin/pgrep -U "$UID" -x benihime >/dev/null; do
-        (( tries < 50 )) || fail "benihime をメニューから終了して、もう一度実行してください。"
+    # A copy opened manually isn't managed by launchd. During an update the
+    # verified, staged binary can request a normal exit from that copy only.
+    # Never send a signal by process name, or replace a still-running app.
+    local tries=0 quit_tool="${1:-}"
+    local lookup
+    while true; do
+        lookup=0
+        /usr/bin/pgrep -U "$UID" -x benihime >/dev/null || lookup=$?
+        if (( lookup == 1 )); then break; fi
+        (( lookup == 0 )) || fail "紅姫の終了を確認できないため中止しました。"
+        if (( tries == 5 )) && [[ -n "$quit_tool" && -x "$quit_tool" && -x "$app/Contents/MacOS/benihime" ]]; then
+            "$quit_tool" --request-update-quit ||
+                print -ru2 -- "benihime: 旧版の終了を依頼できません。「紅」→「スリープを戻して終了」を選んでください。"
+        fi
+        (( tries < 75 )) || fail "benihime が起動中です。「紅」→「スリープを戻して終了」を選んでから再試行してください。"
         /bin/sleep 0.2
         (( tries += 1 ))
     done

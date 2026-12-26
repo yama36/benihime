@@ -57,6 +57,12 @@ if options == ["--status"] {
     print("Brightness API: \(DisplaySession.brightnessControlAvailable ? "available" : "unsupported")")
     exit(0)
 }
+// Executed from the staged update as the console user. Never acquire the
+// installed copy's session lock, start the GUI or change the power state.
+if options == ["--request-update-quit"] {
+    guard getuid() != 0, getuid() == geteuid(), SleepStateReader.hasInternalBattery() else { exit(1) }
+    exit(UpdateHandoff.requestQuit() ? 0 : 1)
+}
 let restoring = options == ["--restore-brightness"]
 if !options.isEmpty && !restoring {
     print("""
